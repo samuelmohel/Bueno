@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Schema status</title>
+<!--
+  Bueno Freight OS — apply migrations without a shell.
+
+  cPanel's git deploy applies migrations itself, but when that step blocks it
+  reports nothing: the page spins and the error log stays empty, because from
+  the database's point of view nothing has failed — a statement is waiting for
+  a lock. With Terminal disabled and SSH blocked on most shared hosting, there
+  is no way in to find out.
+
+  This is the way in. It calls migrate_run.php, which is gated on the same
+  capability that governs the destructive operations, using the bearer token
+  the application already stored for the signed-in administrator.
+-->
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --line: #dfe3e8;
+    --ink: #11161c;
+    --muted: #5d6874;
+    --ok: #0f7b4f;
+    --warn: #9a6400;
+    --bad: #b3261e;
+    --accent: #1f4d7a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1419; --panel: #161c23; --line: #2a333d; --ink: #e7edf3;
+      --muted: #9aa7b4; --ok: #4ec98a; --warn: #e0a93b; --bad: #ff7b72;
+      --accent: #7fb3e3;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    padding: 24px 16px 64px;
+  }
+  main { max-width: 820px; margin: 0 auto; }
+  h1 { font-size: 21px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+  section {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 16px 18px; margin-bottom: 14px;
+  }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em;
+       color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code { font-size: 13px; }
+  pre {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px; overflow-x: auto; font-size: 12.5px; margin: 10px 0 0;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px;
+    border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    padding: 9px 16px; margin: 4px 8px 4px 0;
+  }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px;
+          border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Database schema</h1>
+  <p class="sub">Apply outstanding migrations when the deploy could not.</p>
+
+  <section id="auth" hidden>
+    <h2>Not signed in</h2>
+    <p>This page uses the session of whoever is signed in to the application in
+       this browser, and the account needs administrator rights.</p>
+    <p><a href="/auth/login/">Sign in</a>, then return here and reload.</p>
+  </section>
+
+  <section id="state">
+    <h2>Status</h2>
+    <p id="summary">Checking…</p>
+    <div id="lists"></div>
+  </section>
+
+  <section id="conns" hidden>
+    <h2>Open database connections</h2>
+    <div id="connbody"></div>
+  </section>
+
+  <section id="actions" hidden>
+    <h2>Actions</h2>
+    <button id="apply">Apply outstanding migrations</button>
+    <button id="release" class="secondary" hidden>Close stale connections</button>
+    <button id="refresh" class="secondary">Refresh</button>
+    <p class="note" id="hint"></p>
+  </section>
+
+  <section id="outwrap" hidden>
+    <h2>Output</h2>
+    <pre id="out"></pre>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var API   = 'migrate_run.php';
+  var TOKEN = null;
+  try { TOKEN = localStorage.getItem('bueno_token'); } catch (e) { TOKEN = null; }
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  function text(el, s, cls) {
+    el.textContent = s;
+    el.className = cls || '';
+  }
+
+  function call(method, body) {
+    var opts = { method: method, headers: {} };
+    if (TOKEN) { opts.headers['Authorization'] = 'Bearer ' + TOKEN; }
+    if (body)  { opts.headers['Content-Type'] = 'application/json';
+                 opts.body = JSON.stringify(body); }
+    return fetch(API, opts).then(function (r) {
+      return r.text().then(function (raw) {
+        var data;
+        try { data = JSON.parse(raw); }
+        catch (e) {
+          // A PHP warning printed ahead of the JSON, or an HTML error page.
+          throw new Error('The server replied with something that is not JSON '
+                          + '(HTTP ' + r.status + '):\n\n' + raw.slice(0, 1500));
+        }
+        data.__status = r.status;
+        return data;
+      });
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s === null || s === undefined ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderConnections(c, blocking) {
+    if (!c || !c.supported || !c.rows || !c.rows.length) {
+      $('conns').hidden = true;
+      $('release').hidden = true;
+      return;
+    }
+    $('conns').hidden = false;
+    $('release').hidden = blocking < 1;
+
+    var html = '<table><tr><th>#</th><th>Doing</th><th>For</th><th>State</th><th></th></tr>';
+    c.rows.forEach(function (r) {
+      html += '<tr>'
+        + '<td>' + escapeHtml(r.id) + '</td>'
+        + '<td>' + escapeHtml(r.command) + '</td>'
+        + '<td>' + escapeHtml(r.seconds) + 's</td>'
+        + '<td>' + escapeHtml(r.state || '—') + '</td>'
+        + '<td>' + (r.suspect ? '<span class="bad">leftover</span>' : '<span class="pill">recent</span>')
+        + '</td></tr>';
+    });
+    html += '</table>';
+
+    if (blocking > 0) {
+      html += '<p class="note bad">' + blocking + ' connection(s) have been open long '
+            + 'enough to be leftovers from a deploy that was cut off. While one of '
+            + 'those is inside an unfinished transaction it holds the tables, and a '
+            + 'migration that alters a table waits behind it.</p>';
+    }
+    $('connbody').innerHTML = html;
+  }
+
+  function render(d) {
+    if (d.__status === 401 || d.__status === 403) {
+      $('auth').hidden = false;
+      $('state').hidden = true;
+      $('actions').hidden = true;
+      return;
+    }
+    $('auth').hidden = true;
+    $('actions').hidden = false;
+
+    var pending = d.pending || [];
+    var applied = d.applied || [];
+
+    if (!pending.length) {
+      text($('summary'), 'The schema is up to date — ' + applied.length
+           + ' migration(s) applied.', 'ok');
+      $('lists').innerHTML = '';
+      $('apply').disabled = true;
+      $('hint').textContent = 'Nothing to do.';
+    } else {
+      text($('summary'), applied.length + ' applied, ' + pending.length
+           + ' still to apply.', 'warn');
+      $('lists').innerHTML = '<ul>' + pending.map(function (p) {
+        return '<li><code>' + escapeHtml(p) + '</code></li>';
+      }).join('') + '</ul>';
+      $('apply').disabled = false;
+      $('hint').textContent = 'Applying is safe to repeat: each migration is '
+        + 'recorded only once it succeeds, so running this again resumes from '
+        + 'wherever it stopped.';
+    }
+
+    renderConnections(d.connections, d.blocking || 0);
+  }
+
+  function showOutput(d) {
+    var parts = [];
+    if (d.message) { parts.push(d.message); }
+    if (d.error)   { parts.push('\nError:\n' + d.error); }
+    if (d.output)  { parts.push('\n' + d.output); }
+    if (d.killed)  { parts.push('\nClosed: ' + (d.killed.join(', ') || 'none')); }
+    if (!parts.length) { parts.push(JSON.stringify(d, null, 2)); }
+    $('outwrap').hidden = false;
+    $('out').textContent = parts.join('\n');
+  }
+
+  function fail(e) {
+    $('outwrap').hidden = false;
+    $('out').textContent = e && e.message ? e.message : String(e);
+    text($('summary'), 'Could not reach the server.', 'bad');
+  }
+
+  function load() {
+    text($('summary'), 'Checking…', '');
+    return call('GET').then(render).catch(fail);
+  }
+
+  function busy(on, label) {
+    ['apply', 'release', 'refresh'].forEach(function (id) { $(id).disabled = on; });
+    if (on) { text($('summary'), label, 'warn'); }
+  }
+
+  $('apply').addEventListener('click', function () {
+    busy(true, 'Applying… this can take a few minutes on a large database. '
+             + 'Do not close this tab.');
+    $('outwrap').hidden = true;
+    call('POST', { action: 'up' })
+      .then(function (d) { showOutput(d); return load(); })
+      .catch(function (e) { busy(false); fail(e); });
+  });
+
+  $('release').addEventListener('click', function () {
+    busy(true, 'Closing stale connections…');
+    call('POST', { action: 'release' })
+      .then(function (d) { showOutput(d); return load(); })
+      .catch(function (e) { busy(false); fail(e); });
+  });
+
+  $('refresh').addEventListener('click', load);
+
+  load();
+})();
+</script>
+</body>
+</html>
