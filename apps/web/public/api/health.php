@@ -279,6 +279,42 @@ if ($dbConnected && $schemaReady) {
     }
 }
 
+// ── Which migrations are outstanding, and why ───────────────────────────────
+//
+// A count alone says the schema is behind; it does not say which change is
+// stuck or what the database objected to. A deploy that is killed part-way
+// reports nothing at all, so without this the only diagnosis available is
+// guessing from the number — which is exactly how a stuck deployment ate a
+// day. Names and the database's own error message, both of which the operator
+// is entitled to and neither of which is a credential.
+
+$pendingList  = array();
+$migrateError = null;
+
+if ($dbConnected) {
+    try {
+        require_once __DIR__ . '/_lib/migrate.php';
+        $st          = Migrator::make()->status();
+        $pendingList = isset($st['pending']) ? $st['pending'] : array();
+    } catch (Throwable $e) {
+        $migrateError = $e->getMessage();
+    }
+
+    /*
+     * Deliberately NOT a trial run of the next migration.
+     *
+     * An earlier version started a transaction and applied it to see what the
+     * database said. The migrator opens its own transaction, so the probe
+     * reported "There is already an active transaction" — an error about the
+     * probe, not about the migration, which is worse than silence. And on
+     * MySQL, DDL auto-commits, so a "trial" would half-apply the thing it was
+     * only supposed to ask about.
+     *
+     * Naming what is outstanding is the useful half. Applying it is
+     * migrate_run.php's job, which reports the real failure.
+     */
+}
+
 $checks['database'] = array(
     'connected'          => $dbConnected,
     'driver'             => $driver,
@@ -287,9 +323,20 @@ $checks['database'] = array(
     'core_tables_total'  => 5,
     'schema_ready'       => $schemaReady,
     'migrations_applied' => $applied,
+    'migrations_pending' => $pendingList,
+    'migration_error'    => $migrateError,
     'writable'           => $writeOk,
     'write_error'        => $writeError,
 );
+
+if ($pendingList) {
+    $problems[] = 'The schema is behind: ' . count($pendingList) . ' migration(s) have not been '
+        . 'applied (' . implode(', ', $pendingList) . '). A deploy that was killed part-way '
+        . 'leaves exactly this state; re-running it resumes where it stopped.';
+}
+if ($migrateError !== null) {
+    $problems[] = 'The next migration reports: ' . $migrateError;
+}
 
 // Using SQLite in production almost always means the MySQL credentials did not
 // take effect, and the data is going somewhere nobody expects.
