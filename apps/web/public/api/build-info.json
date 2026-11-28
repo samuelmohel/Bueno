@@ -1,7 +1,7 @@
 {
-  "commit": "d080b83",
-  "branch": "main",
-  "subject": "Merge pull request #1 from samuelmohel/fix/process-integrity-and-scale",
-  "builtAt": "2026-11-28T05:14:40.901Z",
+  "commit": "4fd34e5",
+  "branch": "fix/deploy-timeout-backfill",
+  "subject": "fix(migration): stop 011 timing out the deploy on a real database",
+  "builtAt": "2026-11-28T18:16:59.094Z",
   "dirty": true
 }
