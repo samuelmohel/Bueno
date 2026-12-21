@@ -109,17 +109,44 @@ say "published site files"
 cd "$DEPLOYPATH" || fail "cannot enter $DEPLOYPATH"
 
 echo "-- migrations --"
-"$PHPBIN" api/_lib/migrate.php up || fail "database migration did not complete. See the error above."
+
+# The migration step must not be able to hang the deploy.
+#
+# It used to run unbounded. A single DDL statement waiting on a metadata lock
+# blocks for as long as the server's lock_wait_timeout allows — a full day on
+# MariaDB's default — and cPanel's deploy has no timeout of its own, so the
+# page simply spins. Nothing is written to the error log, because nothing has
+# gone wrong yet from the database's point of view: a statement is waiting.
+#
+# Clicking Deploy again then makes it worse rather than better, because the
+# second process queues behind the first.
+#
+# Bounded, a stuck migration costs minutes instead of a day, and the deploy
+# finishes and says so. The site files above are already published by this
+# point, so a schema that lags the code is a degraded deploy, not a failed one.
+MIGRATE_LIMIT="${MIGRATE_LIMIT:-420}"
+
+if command -v timeout >/dev/null 2>&1; then
+  timeout -k 10 "$MIGRATE_LIMIT" "$PHPBIN" api/_lib/migrate.php up
+  MIGRATE_RC=$?
+else
+  say "note: 'timeout' is unavailable here, so migrations run unbounded"
+  "$PHPBIN" api/_lib/migrate.php up
+  MIGRATE_RC=$?
+fi
+
+if [ "$MIGRATE_RC" -eq 124 ] || [ "$MIGRATE_RC" -eq 137 ]; then
+  say "migrations did not finish within ${MIGRATE_LIMIT}s and were stopped"
+elif [ "$MIGRATE_RC" -ne 0 ]; then
+  say "the migration runner exited with status $MIGRATE_RC"
+fi
 
 # Do not rely on the exit code alone. Confirm from the reported status that
 # the schema is genuinely current — an earlier version of this script printed
 # "Deployment complete" over a migration that had failed, because the runner
 # exited 0 after emitting an error.
-STATUS_OUT=$("$PHPBIN" api/_lib/migrate.php status 2>&1) || fail "could not read migration status."
+STATUS_OUT=$(timeout 60 "$PHPBIN" api/_lib/migrate.php status 2>&1) || STATUS_OUT="could not read migration status."
 echo "$STATUS_OUT"
-
-echo "$STATUS_OUT" | grep -q 'pending: (none)' \
-  || fail "migrations are still pending — the schema is not up to date."
 
 if echo "$STATUS_OUT" | grep -q 'driver:  *sqlite'; then
   echo "" >&2
@@ -136,4 +163,39 @@ for f in api/.htaccess api/_lib/.htaccess api/migrations/.htaccess; do
 done
 say "access protections in place"
 
-echo "== Deployment complete =="
+# ── Verdict ─────────────────────────────────────────────────────────────────
+
+if echo "$STATUS_OUT" | grep -q 'pending: (none)'; then
+  echo "== Deployment complete =="
+  exit 0
+fi
+
+# Published, but the schema is behind. Say so unmistakably and say what to do
+# about it, rather than failing with a message nobody can act on.
+cat <<BANNER
+
+=====================================================================
+  SITE PUBLISHED — DATABASE SCHEMA IS NOT UP TO DATE
+=====================================================================
+
+  The files are live. Some migrations did not apply, so features that
+  depend on the newer tables will not work yet.
+
+  Nothing is broken or half-written: each migration is recorded only
+  once it succeeds, so applying them again resumes from where this
+  stopped.
+
+  Apply them from a browser, where the real error is reported:
+
+    1. Sign in to the site as an administrator
+    2. Open  /api/migrate-status.html
+    3. Press "Apply outstanding migrations"
+
+  If it reports a lock timeout, another connection is holding the
+  tables open — that page lists those connections and can close them.
+
+=====================================================================
+
+BANNER
+
+exit 0

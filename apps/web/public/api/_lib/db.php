@@ -52,6 +52,34 @@ final class Db
                 $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $host, $port, $name);
                 self::$pdo    = new PDO($dsn, $user, $pass ?? '', $options);
                 self::$driver = 'mysql';
+
+                /*
+                 * Never wait indefinitely for a lock.
+                 *
+                 * MariaDB ships lock_wait_timeout at 86400 — a full day. That
+                 * governs metadata locks, which is what ALTER TABLE and CREATE
+                 * TABLE need, so a migration that meets a table held open by
+                 * another connection does not fail: it waits until tomorrow.
+                 *
+                 * That is exactly how a cPanel deploy hangs with no output and
+                 * no error log. The deploy runs migrations inline, the first
+                 * DDL statement blocks, and the browser spins. Clicking Deploy
+                 * again starts a second process that queues behind the first,
+                 * so every retry makes the queue longer rather than shorter.
+                 *
+                 * Bounded, the same situation surfaces as "Lock wait timeout
+                 * exceeded" — which names the problem and can be acted on.
+                 * These are waits to ACQUIRE a lock, not limits on how long a
+                 * statement may run, so a genuinely slow ALTER is unaffected.
+                 */
+                try {
+                    self::$pdo->exec('SET SESSION innodb_lock_wait_timeout = 30, lock_wait_timeout = 120');
+                } catch (Throwable $e) {
+                    // Some managed servers disallow it. A long wait is worse
+                    // than no wait, but neither is worth refusing to connect.
+                    error_log('[bueno] could not set lock timeouts: ' . $e->getMessage());
+                }
+
                 return self::$pdo;
             } catch (PDOException $e) {
                 // Silently falling back to a local SQLite file here would mean
