@@ -22,6 +22,10 @@
  *   - Every new credential is marked must-change, so the person who receives
  *     it sets their own and the operator who ran this never knows it.
  *
+ * The roster and the rules live in _lib/provision.php, shared with the browser
+ * setup page — on hosting with no terminal this script cannot be run at all,
+ * and that is exactly the deployment that needs it.
+ *
  * CLI only, and it prints secrets to stdout. Run it where you can see the
  * screen, not into a log file.
  */
@@ -37,6 +41,7 @@ require_once __DIR__ . '/../apps/web/public/api/_lib/config.php';
 require_once __DIR__ . '/../apps/web/public/api/_lib/db.php';
 require_once __DIR__ . '/../apps/web/public/api/_lib/capabilities.php';
 require_once __DIR__ . '/../apps/web/public/api/_lib/audit.php';
+require_once __DIR__ . '/../apps/web/public/api/_lib/provision.php';
 
 // ── Arguments ───────────────────────────────────────────────────────────────
 
@@ -51,26 +56,8 @@ $domain  = is_string($args['domain'] ?? null) ? strtolower(trim($args['domain'])
 $rotate  = isset($args['rotate']);
 $listing = isset($args['list']);
 $only    = is_string($args['only'] ?? null)
-    ? array_filter(array_map('strtoupper', array_map('trim', explode(',', $args['only']))))
+    ? array_values(array_filter(array_map('strtoupper', array_map('trim', explode(',', $args['only'])))))
     : null;
-
-/**
- * The internal roles, and the account each one gets.
- *
- * Deliberately one account per role rather than per person: this is the
- * starting set for a deployment or a handover. Real people are added from the
- * User Directory afterwards, which is also where someone leaving gets
- * deactivated.
- */
-$STAFF = [
-    'ADMIN'              => ['System Administrator',   'admin',      null],
-    'CEO'                => ['Managing Director',      'md',         null],
-    'HEAD_OF_OPERATIONS' => ['Head of Operations',     'operations', null],
-    'HEAD_OF_FINANCE'    => ['Head of Finance',        'finance',    null],
-    'ACCOUNTANT'         => ['Accountant',             'accounts',   null],
-    'CARGO_OFFICER'      => ['Cargo Officer — Papalanto', 'siding.papa', 'PAPA'],
-    'CARGO_OFFICER:MNY'  => ['Cargo Officer — Moniya',    'siding.mny',  'MNY'],
-];
 
 // ── Where are we writing? ───────────────────────────────────────────────────
 
@@ -83,9 +70,7 @@ $target = $driver === 'mysql'
 
 fwrite(STDERR, PHP_EOL . "Target database: {$target}" . PHP_EOL);
 
-try {
-    $pdo->query('SELECT 1 FROM bueno_users LIMIT 1');
-} catch (Throwable $e) {
+if (!Provision::ready($pdo)) {
     fwrite(STDERR,
         "ERROR: that database has no bueno_users table.\n"
       . "       Run the migrations first:  php apps/web/public/api/_lib/migrate.php up\n"
@@ -96,14 +81,7 @@ try {
 // ── --list: show what is there, and change nothing ──────────────────────────
 
 if ($listing) {
-    $rows = $pdo->query(
-        "SELECT id, fullName, email, role, assignedStation, status,
-                must_change_credentials, last_login_at,
-                CASE WHEN password_hash IS NULL OR password_hash = '' THEN 0 ELSE 1 END AS hasSecret
-           FROM bueno_users
-          WHERE UPPER(COALESCE(userType,'STAFF')) = 'STAFF'
-          ORDER BY role, email"
-    )->fetchAll(PDO::FETCH_ASSOC);
+    $rows = Provision::listStaff($pdo);
 
     echo PHP_EOL . 'Internal accounts' . PHP_EOL . str_repeat('-', 94) . PHP_EOL;
     printf("  %-22s %-30s %-10s %-8s %s\n", 'ROLE', 'SIGN IN', 'STATUS', 'STATION', 'CREDENTIAL');
@@ -124,102 +102,16 @@ if ($listing) {
     exit(0);
 }
 
-// ── Credential generation ───────────────────────────────────────────────────
+// ── Issue ───────────────────────────────────────────────────────────────────
 
-/**
- * A credential that can be read off a screen and typed without ambiguity.
- *
- * No O/0 or I/l/1, and grouped, because these get dictated over a phone to
- * someone standing at a siding. Entropy is still well over 70 bits.
- */
-function issue_secret(): string
-{
-    $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-    $parts    = [];
-    for ($g = 0; $g < 3; $g++) {
-        $chunk = '';
-        for ($i = 0; $i < 5; $i++) {
-            $chunk .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-        }
-        $parts[] = $chunk;
-    }
-    return implode('-', $parts);
-}
-
-$now     = gmdate('Y-m-d\TH:i:s\Z');
-$issued  = [];
-$skipped = [];
-
-foreach ($STAFF as $key => [$fullName, $localPart, $station]) {
-    $role  = explode(':', $key)[0];
-    $email = $localPart . '@' . $domain;
-
-    if ($only !== null && !in_array($role, $only, true) && !in_array($key, $only, true)) {
-        continue;
-    }
-
-    $find = $pdo->prepare('SELECT * FROM bueno_users WHERE LOWER(email) = LOWER(?) LIMIT 1');
-    $find->execute([$email]);
-    $existing = $find->fetch(PDO::FETCH_ASSOC);
-
-    $secret = issue_secret();
-    $hash   = password_hash($secret, PASSWORD_BCRYPT);
-
-    if ($existing !== false) {
-        if (!$rotate) {
-            $skipped[] = [$role, $email];
-            continue;
-        }
-
-        $pdo->prepare(
-            'UPDATE bueno_users
-                SET password_hash = ?, must_change_credentials = 1, failed_attempts = 0,
-                    locked_until = NULL, token_version = token_version + 1,
-                    status = ?, updated_at = ?
-              WHERE id = ?'
-        )->execute([$hash, 'ACTIVE', $now, $existing['id']]);
-
-        /*
-         * End every session this account already has.
-         *
-         * A new password that leaves existing sessions alive has not rotated
-         * anything: whoever is already signed in stays signed in, which is
-         * exactly the case rotation is meant to close.
-         */
-        $pdo->prepare('UPDATE bueno_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
-            ->execute([$now, $existing['id']]);
-
-        Audit::record('users.credential_rotated', 'user', (string) $existing['id'], Audit::SUCCESS, [
-            'role'   => $role,
-            'by'     => 'provision-staff.php',
-            'reason' => 'bulk re-credential',
-        ], null);
-
-        $issued[] = [$role, $fullName, $email, $secret, $station, 'rotated'];
-        continue;
-    }
-
-    $id      = 'usr_' . bin2hex(random_bytes(8));
-    $staffId = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $role) ?? 'STAFF', 0, 3))
-             . '-' . str_pad((string) random_int(1, 999), 3, '0', STR_PAD_LEFT);
-
-    $pdo->prepare(
-        'INSERT INTO bueno_users
-            (id, fullName, email, role, userType, assignedStation, staffId, pin, status,
-             password_hash, must_change_credentials, failed_attempts, createdAt, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)'
-    )->execute([
-        $id, $fullName, $email, $role, 'STAFF', $station, $staffId, '', 'ACTIVE',
-        $hash, $now, $now,
-    ]);
-
-    Audit::record('users.create', 'user', $id, Audit::SUCCESS, [
-        'role' => $role,
-        'by'   => 'provision-staff.php',
-    ], null);
-
-    $issued[] = [$role, $fullName, $email, $secret, $station, 'created'];
-}
+$result  = Provision::run($pdo, [
+    'domain' => $domain,
+    'rotate' => $rotate,
+    'only'   => $only,
+    'origin' => 'provision-staff.php',
+]);
+$issued  = $result['issued'];
+$skipped = $result['skipped'];
 
 // ── Report ──────────────────────────────────────────────────────────────────
 
@@ -227,8 +119,8 @@ if ($issued === []) {
     echo PHP_EOL . 'Nothing to do.' . PHP_EOL;
     if ($skipped !== []) {
         echo PHP_EOL . 'These accounts already exist and were left alone:' . PHP_EOL;
-        foreach ($skipped as [$role, $email]) {
-            printf("  %-22s %s\n", $role, $email);
+        foreach ($skipped as $s) {
+            printf("  %-22s %s\n", $s['role'], $s['email']);
         }
         echo PHP_EOL . 'To issue them fresh credentials, re-run with --rotate.' . PHP_EOL;
     }
@@ -244,8 +136,8 @@ echo str_repeat('=', 94) . PHP_EOL . PHP_EOL;
 printf("  %-22s %-28s %-19s %s\n", 'ROLE', 'SIGN IN', 'PASSWORD', 'STATION');
 echo '  ' . str_repeat('-', 90) . PHP_EOL;
 
-foreach ($issued as [$role, $fullName, $email, $secret, $station, $what]) {
-    printf("  %-22s %-28s %-19s %s\n", $role, $email, $secret, $station ?? '-');
+foreach ($issued as $row) {
+    printf("  %-22s %-28s %-19s %s\n", $row['role'], $row['email'], $row['secret'], $row['station'] ?? '-');
 }
 
 echo PHP_EOL;
@@ -259,8 +151,8 @@ if ($rotate) {
 
 if ($skipped !== []) {
     echo '  Left alone (already existed; use --rotate to re-credential):' . PHP_EOL;
-    foreach ($skipped as [$role, $email]) {
-        printf("    %-22s %s\n", $role, $email);
+    foreach ($skipped as $s) {
+        printf("    %-22s %s\n", $s['role'], $s['email']);
     }
     echo PHP_EOL;
 }
