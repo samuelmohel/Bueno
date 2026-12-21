@@ -53,7 +53,12 @@ CREATE TABLE IF NOT EXISTS bueno_companies (
     createdBy     VARCHAR(191) DEFAULT NULL,
     updated_at    VARCHAR(32) DEFAULT NULL,
     version       INT NOT NULL DEFAULT 1
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- The COLLATE clause is not decoration. Every table from 001 onwards declares
+-- utf8mb4_unicode_ci; omitting it here gave this table the server's default
+-- instead, which on MariaDB is utf8mb4_general_ci. Joining companyId (which
+-- inherits unicode_ci from its own table) to this table's id then fails with
+-- "Illegal mix of collations", and 011 cannot complete.
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_companies_matchkey ON bueno_companies (matchKey);
 CREATE INDEX IF NOT EXISTS idx_companies_merged ON bueno_companies (mergedIntoId);

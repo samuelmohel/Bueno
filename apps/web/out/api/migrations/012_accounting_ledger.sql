@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS bueno_chart_of_accounts (
     createdBy       VARCHAR(191) DEFAULT NULL,
     updated_at      VARCHAR(32) DEFAULT NULL,
     version         INT NOT NULL DEFAULT 1
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_coa_code ON bueno_chart_of_accounts (code);
 CREATE INDEX IF NOT EXISTS idx_coa_type ON bueno_chart_of_accounts (type);
@@ -87,7 +87,7 @@ CREATE TABLE IF NOT EXISTS bueno_journal_entries (
     createdAt      VARCHAR(32) DEFAULT NULL,
     updated_at     VARCHAR(32) DEFAULT NULL,
     version        INT NOT NULL DEFAULT 1
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_journal_number ON bueno_journal_entries (entryNumber);
 CREATE INDEX IF NOT EXISTS idx_journal_date ON bueno_journal_entries (entryDate);
@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS bueno_journal_lines (
     credit      DECIMAL(18,2) NOT NULL DEFAULT 0,
 
     createdAt   VARCHAR(32) DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX IF NOT EXISTS idx_lines_entry ON bueno_journal_lines (entryId);
 CREATE INDEX IF NOT EXISTS idx_lines_account ON bueno_journal_lines (accountId);
@@ -145,6 +145,6 @@ CREATE TABLE IF NOT EXISTS bueno_bank_accounts (
     createdAt        VARCHAR(32) DEFAULT NULL,
     updated_at       VARCHAR(32) DEFAULT NULL,
     version          INT NOT NULL DEFAULT 1
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE INDEX IF NOT EXISTS idx_bank_status ON bueno_bank_accounts (status);
