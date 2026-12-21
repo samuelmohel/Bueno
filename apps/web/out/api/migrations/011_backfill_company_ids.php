@@ -31,6 +31,65 @@ declare(strict_types=1);
 return static function (PDO $pdo): void {
     $now = gmdate('Y-m-d\TH:i:s\Z');
 
+    /*
+     * ── Make the new table comparable with the old ones ──────────────────────
+     *
+     * 010 created bueno_companies without a COLLATE clause, so it took the
+     * server's default — utf8mb4_general_ci on MariaDB — while every table
+     * from 001 onwards declares utf8mb4_unicode_ci. The companyId columns 010
+     * added by ALTER inherited unicode_ci from their own tables.
+     *
+     * The first statement here that joins the two therefore failed with
+     *
+     *     1267 Illegal mix of collations
+     *     (utf8mb4_unicode_ci,IMPLICIT) and (utf8mb4_general_ci,IMPLICIT)
+     *
+     * and the deploy reported nothing, because the migration step had no way
+     * to surface it.
+     *
+     * 010 now declares the collation, which fixes any database created from
+     * here on. This repairs the ones where it already ran. It is a no-op when
+     * everything already agrees, and on SQLite, which has no collations of
+     * this kind.
+     */
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+        // bueno_users is the reference: scoping joins everything to it, so
+        // its collation is the one the rest of the schema has to match.
+        $reference = $pdo->query(
+            "SELECT TABLE_COLLATION FROM information_schema.TABLES
+              WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'bueno_users'"
+        )->fetchColumn();
+
+        // Interpolated below, so accept only what a collation name can be.
+        if (is_string($reference) && preg_match('/^[a-z0-9_]+$/', $reference) === 1) {
+            $charset = explode('_', $reference)[0];
+
+            $stmt = $pdo->prepare(
+                "SELECT TABLE_NAME FROM information_schema.TABLES
+                  WHERE TABLE_SCHEMA = DATABASE()
+                    AND TABLE_TYPE = 'BASE TABLE'
+                    AND TABLE_NAME LIKE 'bueno\\_%'
+                    AND TABLE_NAME <> 'bueno_migrations'
+                    AND TABLE_COLLATION <> ?"
+            );
+            $stmt->execute([$reference]);
+            $mismatched = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+            foreach ($mismatched as $table) {
+                if (preg_match('/^[A-Za-z0-9_]+$/', (string) $table) !== 1) {
+                    continue;
+                }
+                $pdo->exec("ALTER TABLE `$table` CONVERT TO CHARACTER SET $charset COLLATE $reference");
+                echo sprintf("         %-24s collation aligned to %s\n", $table, $reference);
+                flush();
+            }
+
+            if ($mismatched === []) {
+                echo "         collations already consistent\n";
+            }
+        }
+    }
+
     /** Fold a display name down to the key two spellings of it share. */
     $foldName = static function (?string $raw): string {
         $s = strtolower(trim((string) $raw));

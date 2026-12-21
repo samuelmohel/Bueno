@@ -151,6 +151,13 @@ echo
 echo "══ generated PHP mirror is in sync ════════════════════════════════════"
 npx tsx scripts/generate-rbac.ts check || TOTAL_FAIL=$((TOTAL_FAIL+1))
 
+# Reads the migration SQL rather than running it. Development runs on SQLite,
+# which has no collations of this kind, so a schema that is wrong only on
+# MySQL cannot be caught by executing anything here.
+echo
+echo "══ migration SQL hygiene ══════════════════════════════════════════════"
+"$PHP" scripts/tests/migration-sql-hygiene.php || TOTAL_FAIL=$((TOTAL_FAIL+1))
+
 run_suite "authentication and RBAC" scripts/tests/api-integration.sh
 run_suite "endpoint hardening"      scripts/tests/api-endpoints.sh
 
