@@ -29,6 +29,9 @@ require_once __DIR__ . '/_lib/db.php';
 require_once __DIR__ . '/_lib/http.php';
 require_once __DIR__ . '/_lib/ratelimit.php';
 require_once __DIR__ . '/_lib/migrate.php';
+require_once __DIR__ . '/_lib/capabilities.php';
+require_once __DIR__ . '/_lib/audit.php';
+require_once __DIR__ . '/_lib/provision.php';
 
 // ── Inert unless explicitly enabled ─────────────────────────────────────────
 
@@ -101,6 +104,24 @@ if ($method !== 'POST') {
         . '<span>Also import legacy data from <code>bueno.sqlite</code> and '
         . '<code>bueno_*_store.json</code> in this folder, if present. '
         . 'Records that already exist are skipped.</span></label>'
+        /*
+         * Issuing the staff accounts from here, not only from the CLI script.
+         *
+         * On hosting with no terminal there is otherwise no way to create the
+         * first administrator, and no way to sign in to create one from the
+         * application either -- a deployment that cannot be opened by anybody.
+         */
+        . '<label class="check" style="margin-top:14px;">'
+        . '<input type="checkbox" name="staff" value="1">'
+        . '<span>Also issue <strong>staff sign-in details</strong> &mdash; one account per '
+        . 'internal role, each password shown <strong>once</strong> on the next page. '
+        . 'Accounts that already exist are left alone.</span></label>'
+        . '<label class="check" style="margin-top:10px; margin-left:26px;">'
+        . '<input type="checkbox" name="rotate" value="1">'
+        . '<span>&hellip; and <strong>replace the passwords of accounts that already exist</strong>. '
+        . 'This signs out everyone currently using them.</span></label>'
+        . '<label for="d" style="margin-top:16px;">Email domain for those accounts</label>'
+        . '<input id="d" name="domain" type="text" autocomplete="off" value="bueno.ng">'
         . '<button type="submit">Run setup</button>'
         . '</form>'
     );
@@ -124,8 +145,19 @@ if (!hash_equals($configured, $supplied)) {
 
 // ── Run ─────────────────────────────────────────────────────────────────────
 
+// A migration can take a while on a large table, and the default execution
+// limit on shared hosting is routinely 30 seconds — which is one of the ways a
+// schema ends up stopped between two migrations with nothing explaining why.
+@set_time_limit(600);
+@ini_set('memory_limit', '512M');
+
 $output = [];
 $failed = false;
+
+/** Credentials issued below, rendered once and never stored in readable form. */
+$issuedStaff  = [];
+$staffSkipped = [];
+$staffRotated = false;
 
 try {
     $pdo    = Db::conn();
@@ -278,6 +310,35 @@ try {
 
         $output[] = sprintf('Imported %d record(s); %d already present or unusable.', $imported, $skipped);
     }
+
+    // ── Optional staff provisioning ─────────────────────────────────────────
+    //
+    // Deliberately after the migrations: bueno_users has to exist, and on a
+    // deployment whose schema was stuck this is the same run that creates it.
+
+    if (($_POST['staff'] ?? '') === '1') {
+        $output[]     = '';
+        $output[]     = '--- Staff accounts ---';
+        $staffRotated = ($_POST['rotate'] ?? '') === '1';
+
+        if (!Provision::ready($pdo)) {
+            $output[] = 'Skipped: bueno_users does not exist, so the migrations above did not complete.';
+        } else {
+            $result       = Provision::run($pdo, [
+                'domain' => (string) ($_POST['domain'] ?? 'bueno.ng'),
+                'rotate' => $staffRotated,
+                'origin' => 'setup.php',
+            ]);
+            $issuedStaff  = $result['issued'];
+            $staffSkipped = $result['skipped'];
+
+            $output[] = count($issuedStaff) . ' account(s) issued a credential; '
+                      . count($staffSkipped) . ' left alone.';
+            if ($staffRotated && $issuedStaff !== []) {
+                $output[] = 'Existing sessions for the rotated accounts were revoked.';
+            }
+        }
+    }
 } catch (Throwable $e) {
     $failed   = true;
     $output[] = '';
@@ -286,6 +347,48 @@ try {
 
 $log = htmlspecialchars(implode("\n", $output), ENT_QUOTES, 'UTF-8');
 
+/*
+ * The credentials, rendered once.
+ *
+ * Only the bcrypt hash was stored, so this page is the only place these
+ * passwords ever exist. There is no "show them again" — reissuing is the
+ * recovery path, which is the point.
+ */
+$credentialsHtml = '';
+if ($issuedStaff !== []) {
+    $esc = static fn ($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+
+    $rows = '';
+    foreach ($issuedStaff as $row) {
+        $rows .= '<tr>'
+            . '<td>' . $esc($row['role']) . '</td>'
+            . '<td><code>' . $esc($row['email']) . '</code></td>'
+            . '<td><code style="font-size:15px; font-weight:600;">' . $esc($row['secret']) . '</code></td>'
+            . '<td>' . $esc($row['station'] ?? '—') . '</td>'
+            . '</tr>';
+    }
+
+    $credentialsHtml =
+        '<h2 style="margin-top:28px; font-size:17px;">Staff sign-in details</h2>'
+        . '<div class="warn"><strong>Shown once. This page cannot show them again.</strong><br>'
+        . 'Copy them somewhere safe now, then hand each person their own line and '
+        . 'nothing else. Each account must set its own password at first sign-in, '
+        . 'after which nobody — including you — knows it.</div>'
+        . '<table style="width:100%; border-collapse:collapse; margin-top:14px; font-size:13px;">'
+        . '<tr style="text-align:left; border-bottom:2px solid #e5e7eb;">'
+        . '<th style="padding:8px 6px;">Role</th><th style="padding:8px 6px;">Sign in</th>'
+        . '<th style="padding:8px 6px;">Password</th><th style="padding:8px 6px;">Station</th></tr>'
+        . $rows
+        . '</table>';
+
+    if ($staffSkipped !== []) {
+        $names = implode(', ', array_map(static fn ($s) => $esc($s['email']), $staffSkipped));
+        $credentialsHtml .= '<p class="sub" style="margin-top:12px;">Already existed and were left '
+            . 'alone: ' . $names . '. To replace those passwords too, run again with the '
+            . '<em>replace existing passwords</em> box ticked.</p>';
+    }
+}
+
 page(
     '<h1>' . ($failed ? 'Setup did not complete' : 'Setup finished') . '</h1>'
     . ($failed
@@ -293,6 +396,7 @@ page(
         : '<div class="ok">Schema is up to date. Check phpMyAdmin — you should now see the '
           . '<code>bueno_</code> tables.</div>')
     . "<pre>$log</pre>"
+    . $credentialsHtml
     . '<div class="warn"><strong>Now remove <code>SETUP_TOKEN</code> from your .env file.</strong><br>'
     . 'Leaving it in place keeps this page usable by anyone who learns the token.</div>'
     . '<p class="sub" style="margin-top:16px;">'
