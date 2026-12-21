@@ -145,6 +145,12 @@ if (!hash_equals($configured, $supplied)) {
 
 // ── Run ─────────────────────────────────────────────────────────────────────
 
+// A migration can take a while on a large table, and the default execution
+// limit on shared hosting is routinely 30 seconds — which is one of the ways a
+// schema ends up stopped between two migrations with nothing explaining why.
+@set_time_limit(600);
+@ini_set('memory_limit', '512M');
+
 $output = [];
 $failed = false;
 
