@@ -22,3 +22,11 @@ ios/
 # checkout with any uncommitted change.
 error_log
 *.error_log
+
+# The development SQLite database. It is created on demand, the wagon
+# registry it used to carry is seeded by migration 007, and committing it
+# shipped a development database to production on every deploy.
+apps/web/public/api/bueno.sqlite
+apps/web/out/api/bueno.sqlite
+apps/web/public/api/bueno_*_store.json
+apps/web/out/api/bueno_*_store.json
