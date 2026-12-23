@@ -203,12 +203,30 @@ try {
         $imported = 0;
         $skipped  = 0;
 
+        /*
+         * Business records only. The authorization matrix is deliberately NOT
+         * imported.
+         *
+         * bueno_role_permissions used to be on this list, and importing it was
+         * how a live installation ended up with a half-migrated matrix: the
+         * legacy export carried the old module-only vocabulary, Rbac::matrix()
+         * trusts any stored row in preference to the code defaults, and the
+         * result was a platform where the Accountant held three capabilities
+         * and could not issue an invoice, while a cargo officer could delete a
+         * commercial contract and a customer could write to consignments.
+         *
+         * Permissions are part of the application, not the customer's data.
+         * They come from Capabilities::defaultsFor() on a fresh install and
+         * are changed afterwards in the permissions editor, which validates
+         * the vocabulary and refuses to lock everyone out. An import has
+         * neither of those protections.
+         */
         $tables = [
             'bueno_users' => 'id', 'bueno_wagons' => 'id', 'bueno_deals' => 'id',
             'bueno_trips' => 'id', 'bueno_fund_requests' => 'id', 'bueno_invoices' => 'id',
             'bueno_trip_costs' => 'id', 'bueno_negotiations' => 'id',
             'bueno_client_requests' => 'id', 'bueno_notifications' => 'id',
-            'bueno_role_permissions' => 'roleKey', 'bueno_system_settings' => 'settingKey',
+            'bueno_system_settings' => 'settingKey',
         ];
 
         $columnsOf = static function (string $table) use ($pdo): array {

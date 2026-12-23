@@ -168,7 +168,17 @@ $TABLES = [
     'bueno_client_requests' => 'id',
     'bueno_notifications'   => 'id',
     'bueno_gps_logs'        => 'id',
-    'bueno_role_permissions' => 'roleKey',
+
+    /*
+     * bueno_role_permissions is deliberately absent.
+     *
+     * The authorization matrix belongs to the application, not to the data
+     * being migrated. Importing a legacy copy overwrites the current defaults
+     * with whatever vocabulary that export happened to use, and because
+     * Rbac::matrix() prefers a stored row to the code defaults, a stale export
+     * silently rewrites who may do what — in both directions at once. Leave it
+     * out and let Capabilities::defaultsFor() stand.
+     */
     'bueno_system_settings'  => 'settingKey',
 ];
 

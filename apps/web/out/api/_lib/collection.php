@@ -35,6 +35,7 @@ final class Collection
      *   capabilities: array{read:string,write?:string,delete?:string,purge?:string},
      *   scope?: array{company?:string,station?:string[]},
      *   idColumn?: string,
+     *   naturalKey?: string,
      *   orderBy?: string,
      *   jsonColumns?: array<string,string>,
      *   versioned?: bool,
@@ -239,6 +240,39 @@ final class Collection
 
         $id       = (string) ($payload[$idColumn] ?? '');
         $existing = $id !== '' ? self::fetchRow($table, $idColumn, $id) : null;
+
+        /*
+         * Fall back to the business key when no internal id was sent.
+         *
+         * Every record here has two identifiers: the generated surrogate in
+         * `id`, and the one the business actually uses — tripId, dealNumber,
+         * invoiceNumber — which is what appears on a manifest, gets read down
+         * a phone from a siding, and is what every other endpoint accepts.
+         * gps.php looks a consignment up with `WHERE id = ? OR tripId = ?`;
+         * recording a payment accepts either the id or the invoice number.
+         *
+         * This path did not. Posting {tripId: "TRIP-0042", status: "ARRIVED"}
+         * found no existing row, so it generated a fresh surrogate and
+         * INSERTED — producing a second consignment carrying the same
+         * tripId, and skipping, in one step, the status transition rules
+         * (which need the previous status), the row-level scope check (which
+         * needs the existing row) and optimistic concurrency. A train could
+         * be written straight to COMPLETED without ever being dispatched,
+         * and the duplicate then shadowed the real record, because every
+         * lookup elsewhere is a LIMIT 1 on the business key.
+         */
+        $naturalKey = (string) ($spec['naturalKey'] ?? '');
+        if ($existing === null && $naturalKey !== '' && $naturalKey !== $idColumn) {
+            $natural = trim((string) ($payload[$naturalKey] ?? ''));
+            if ($natural !== '' && self::hasColumn($table, $naturalKey)) {
+                $existing = self::fetchRow($table, $naturalKey, $natural);
+                if ($existing !== null) {
+                    // Adopt the stored surrogate so this becomes an update of
+                    // the record that is already there, not a second copy.
+                    $id = (string) ($existing[$idColumn] ?? '');
+                }
+            }
+        }
 
         if ($existing !== null && isset($spec['scope']['company'])) {
             Rbac::assertCanTouchRow($actor, $existing, $spec['scope']['company']);
