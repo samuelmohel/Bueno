@@ -148,6 +148,7 @@ run_unit_test "record comparison (unit)"   scripts/tests/datastore.test.ts
 run_unit_test "corridor gauge registry"    scripts/tests/corridor-parity.test.ts
 run_unit_test "stalled consignments"       scripts/tests/stalled.test.ts
 run_unit_test "client auth hygiene"        scripts/tests/client-auth-hygiene.test.ts
+run_unit_test "gps offline buffer"         scripts/tests/gps-buffer.test.ts
 
 echo
 echo "══ generated PHP mirror is in sync ════════════════════════════════════"
@@ -189,6 +190,17 @@ BUENO_E2E_URL="$BASE" \
 BUENO_E2E_ADMIN="e2e-admin@bueno.ng" \
 BUENO_E2E_PASS="$E2E_ADMIN_PW" \
   "$PHP" scripts/tests/e2e-full-process.php || TOTAL_FAIL=$((TOTAL_FAIL+1))
+
+# Position reporting is the one part of the system running on somebody else's
+# hardware, over a connection that fails, at the far end of a corridor nobody
+# is watching. These cover what happens when that goes wrong.
+echo
+echo "══ corridor telemetry ═════════════════════════════════════════════════"
+"$PHP" scripts/tests/reset-limits.php >/dev/null 2>&1
+BUENO_E2E_URL="$BASE" \
+BUENO_E2E_ADMIN="e2e-admin@bueno.ng" \
+BUENO_E2E_PASS="$E2E_ADMIN_PW" \
+  "$PHP" scripts/tests/gps-telemetry.php || TOTAL_FAIL=$((TOTAL_FAIL+1))
 
 # A customer is identified by a stable id, not by the spelling of their name:
 # a rename must keep their history attached, two spellings must resolve to one

@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { StateEngine, SEED_WAGONS, OFFICIAL_PXG_CODES } from '@/lib/services/StateEngine';
 import { applyClock, durationBetween, toClock, toSheetDate } from '@/lib/tally';
 import { STATION_COORDS } from '@/components/LiveGpsMap';
-import { notify } from '@/lib/notify';
+import { notify, confirmAction } from '@/lib/notify';
 import {
   Train,
   Search,
@@ -1825,6 +1825,44 @@ function TripWagonView({
         message: 'Please load at least 1 wagon before dispatching the trip!',
       });
       return;
+    }
+
+    /*
+     * A train with nobody named on it will not be tracked.
+     *
+     * Position reporting is done from the escort officer's handset, so an
+     * unassigned escort means no trail for the whole run and nobody to
+     * telephone when the control room wants to know where the freight is.
+     * It is also the point at which this is cheap to fix: the officer is
+     * standing at the siding looking at the train.
+     *
+     * A warning rather than a block. A train that must leave, leaves — but
+     * it leaves with somebody having said so deliberately.
+     */
+    const escortName = String(trip.escortOfficerName || '').trim();
+    const escortPhone = String(trip.escortPhone || '').trim();
+
+    if (escortName === '' || escortPhone === '') {
+      const missing =
+        escortName === '' && escortPhone === ''
+          ? 'no escort officer and no contact number'
+          : escortName === ''
+          ? 'no escort officer named'
+          : 'no contact number for the escort officer';
+
+      const proceed = await confirmAction({
+        title: 'Dispatch this train with no one tracking it?',
+        body:
+          `This consignment has ${missing}.\n\n` +
+          'Positions are reported from the escort officer\'s phone, so this ' +
+          'train will run the whole corridor with no trail, and the control ' +
+          'room will have nobody to call to locate the freight.\n\n' +
+          'Assign the escort on the consignment first if you can.',
+        confirmLabel: 'Dispatch anyway',
+        cancelLabel: 'Go back and assign',
+        destructive: true,
+      });
+      if (!proceed) return;
     }
 
     const now = new Date();

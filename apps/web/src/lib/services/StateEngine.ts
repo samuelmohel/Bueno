@@ -966,6 +966,33 @@ class StateEngineService {
   }
 
   /**
+   * Send positions a handset held while it was out of coverage.
+   *
+   * One request, not one per fix: sending a backlog individually would trip
+   * the per-trip rate limit and throw away most of it. The server discards
+   * any it already holds, keyed on trip and the time the fix was taken, so a
+   * retried flush does not double the trail.
+   *
+   * Returns how many were stored and how many were already there. The caller
+   * clears its buffer on the strength of this, so it rejects rather than
+   * resolving quietly — an unsent position dropped from the buffer is gone.
+   */
+  async postGpsBatch(fixes: readonly object[]): Promise<{
+    written: number;
+    duplicates: number;
+  }> {
+    if (!Array.isArray(fixes) || fixes.length === 0) {
+      return { written: 0, duplicates: 0 };
+    }
+
+    const { data } = await api.post('gps.php', { fixes });
+    return {
+      written: Number(data?.written ?? 0),
+      duplicates: Number(data?.duplicates ?? 0),
+    };
+  }
+
+  /**
    * Raise an operational notification for the control room.
    *
    * The portals used to do this with a bare

@@ -1,6 +1,16 @@
 'use client';
 
 import { shouldPoll, onReturnToForeground } from '@/lib/polling';
+import {
+  GpsFix,
+  ThrottleState,
+  enqueue,
+  nextBatch,
+  readBuffer,
+  removeConfirmed,
+  shouldKeep,
+  writeBuffer,
+} from '@/lib/gpsBuffer';
 import 'leaflet/dist/leaflet.css';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { StateEngine } from '@/lib/services/StateEngine';
@@ -170,6 +180,10 @@ export function LiveGpsMap({
    * cannot otherwise tell whether the control room is receiving anything.
    */
   const [fixesSent, setFixesSent] = useState<number>(0);
+  /** Fixes held on this handset that the server has not yet confirmed. */
+  const [pendingFixes, setPendingFixes] = useState<number>(0);
+  /** Whether the screen is being held awake for the duration of the run. */
+  const [screenHeld, setScreenHeld] = useState<boolean>(false);
   const [mapMode, setMapMode] = useState<'MAP' | 'RADAR'>('MAP');
   const [showCallModal, setShowCallModal] = useState<boolean>(false);
   const [smsSent, setSmsSent] = useState<boolean>(false);
@@ -231,6 +245,25 @@ export function LiveGpsMap({
   }, [trip?.id, trip?.origin, trip?.destination, trip?.status, trip?.curLat, trip?.curLng]);
 
   const watchIdRef = useRef<number | null>(null);
+
+  /** Last fix actually kept, for the one-a-minute / moved-far-enough rule. */
+  const throttleRef = useRef<ThrottleState>({ lastKeptAt: null, lastLat: null, lastLng: null });
+
+  /** Guards against two flushes overlapping and sending the same fixes twice. */
+  const flushingRef = useRef<boolean>(false);
+
+  /**
+   * Keeps the screen on while tracking.
+   *
+   * Browsers stop delivering position updates when the screen locks or the
+   * officer switches apps, so on an eight-hour run to Moniya tracking used
+   * to stop within a minute of the officer putting the phone in a pocket —
+   * silently, with the trail simply ending. The lock is released the moment
+   * tracking stops, and the browser drops it itself if the tab is hidden, so
+   * it cannot be left holding a screen awake.
+   */
+  const wakeLockRef = useRef<any>(null);
+
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const leafletMapRef = useRef<any>(null);
   const trainMarkerRef = useRef<any>(null);
@@ -250,6 +283,99 @@ export function LiveGpsMap({
   const tripId = trip?.id || trip?.tripId || '';
   const companyName = trip?.company || trip?.companyName || (allTrips.length === 0 ? 'No Active Corridor Dispatches' : 'Industrial Consignee Client');
   const locoId = trip?.locomotiveId || '';
+
+  /**
+   * Send what the handset is holding, oldest first.
+   *
+   * Nothing leaves the buffer until the server confirms it, and confirmation
+   * is matched by identity rather than by count — fixes can be taken while a
+   * request is in flight, and dropping "the first n" would discard positions
+   * that were never sent.
+   *
+   * A failure is not an error state: it means no coverage, which is the
+   * situation the buffer exists for. The officer is shown what is waiting,
+   * not an alarm.
+   */
+  const flushBuffer = async (): Promise<void> => {
+    if (flushingRef.current) return;
+
+    const pending = readBuffer();
+    if (pending.length === 0) {
+      setPendingFixes(0);
+      return;
+    }
+
+    flushingRef.current = true;
+    try {
+      const batch = nextBatch(pending);
+      const { written, duplicates } = await StateEngine.postGpsBatch(batch);
+
+      writeBuffer(removeConfirmed(readBuffer(), batch));
+      const left = readBuffer().length;
+
+      setPendingFixes(left);
+      // Duplicates count as delivered: the server already held them, which
+      // is what the officer needs to know.
+      setFixesSent((n) => n + written + duplicates);
+      setBroadcastError(null);
+
+      // More than one request's worth was waiting; keep going.
+      if (left > 0) {
+        flushingRef.current = false;
+        await flushBuffer();
+        return;
+      }
+    } catch (err: any) {
+      setPendingFixes(readBuffer().length);
+
+      /*
+       * Distinguish no coverage from a refusal.
+       *
+       * A network failure is expected on this corridor and the buffer is
+       * handling it. A 4xx means something is actually wrong — the officer
+       * is not on this train's route, say — and no amount of waiting will
+       * fix it, so it has to be said plainly.
+       */
+      const status = Number(err?.status ?? 0);
+      if (status >= 400) {
+        setBroadcastError(
+          `Positions refused: ${err?.message || 'the server rejected them'}. ` +
+            'The control room is not seeing this train.'
+        );
+      }
+    } finally {
+      flushingRef.current = false;
+    }
+  };
+
+  /** Ask the browser to keep the screen on. Not available everywhere. */
+  const holdScreenAwake = async (): Promise<void> => {
+    try {
+      const nav: any = navigator;
+      if (!nav?.wakeLock?.request) return;
+
+      wakeLockRef.current = await nav.wakeLock.request('screen');
+      setScreenHeld(true);
+
+      // The browser drops the lock whenever the tab is hidden. Taking it
+      // again on return is what makes it survive a glance at another app.
+      wakeLockRef.current.addEventListener?.('release', () => setScreenHeld(false));
+    } catch {
+      // Refused or unsupported. Tracking still works; the officer is told
+      // below to keep the screen on themselves.
+      setScreenHeld(false);
+    }
+  };
+
+  const releaseScreen = (): void => {
+    try {
+      wakeLockRef.current?.release?.();
+    } catch {
+      // Already gone.
+    }
+    wakeLockRef.current = null;
+    setScreenHeld(false);
+  };
 
   // Process and commit position updates
   const handlePositionUpdate = (pos: GeolocationPosition) => {
@@ -279,24 +405,36 @@ export function LiveGpsMap({
     setSignal('Live Phone Satellite GPS (Locked)');
 
     /*
-     * Send the fix to the server.
+     * Decide whether this fix is worth keeping.
      *
-     * This used to be a bare `fetch('/api/gps.php', …).catch(() => {})` with
-     * no Authorization header. POST /api/gps.php requires ops.loading_update,
-     * so every position an escort officer broadcast came back 401 and was
-     * dropped — and because fetch only rejects on a *network* failure, not on
-     * an HTTP error status, the `.catch` never ran and nothing was reported.
-     * The map moved the train on the officer's own screen while the server
-     * recorded nothing at all, which is the worst possible failure for
-     * tracking: it looks like it is working.
-     *
-     * StateEngine.postGpsFix attaches the session token and rejects on
-     * failure. Its docblock describes an identical bug fixed in the dispatch
-     * screen; this component was never migrated with it.
+     * The handset produces several a second. Reporting all of them was a
+     * flat battery, a large mobile bill, and tens of thousands of rows
+     * describing a journey that forty rows describe adequately — a freight
+     * train at 60 km/h covers a kilometre a minute, which is finer than
+     * anybody reads the map at. Kept: one a minute, or sooner if the train
+     * has clearly moved.
      */
-    void StateEngine.postGpsFix({
+    const now = Date.now();
+    if (!shouldKeep(throttleRef.current, lat, lng, now)) return;
+    throttleRef.current = { lastKeptAt: now, lastLat: lat, lastLng: lng };
+
+    if (!tripId) return;
+
+    /*
+     * Write to the handset first, then send.
+     *
+     * The corridor loses signal, and a fix that could not be sent used to be
+     * simply lost — the trail then drew a straight line across the gap, as
+     * though the train had gone somewhere it may not have gone. What is on
+     * the phone is the record; the server copy is a sync of it.
+     *
+     * recordedAt is stamped HERE, when the fix was taken, not on the server
+     * when it arrives. Without it a backlog flushed on reconnect lands
+     * within a second of itself and the map shows the train standing still
+     * for an hour and then crossing sixty kilometres instantly.
+     */
+    const fix: GpsFix = {
       tripId,
-      locomotiveId: locoId || undefined,
       lat,
       lng,
       speed: spd,
@@ -305,19 +443,12 @@ export function LiveGpsMap({
       batteryLevel: battery,
       officerPhone: officer.phone || undefined,
       signalQuality: 'MOBILE_PHONE_GPS_LIVE',
-    })
-      .then(() => {
-        setFixesSent((n) => n + 1);
-        setBroadcastError(null);
-      })
-      .catch((err: any) => {
-        // Say so on the screen the officer is holding. A fix the server
-        // refused is a fix nobody will ever see.
-        setBroadcastError(
-          `Position not recorded: ${err?.message || 'the server refused it'}. ` +
-            'The control room is not seeing this train.'
-        );
-      });
+      recordedAt: new Date(now).toISOString(),
+    };
+
+    writeBuffer(enqueue(readBuffer(), fix));
+    setPendingFixes(readBuffer().length);
+    void flushBuffer();
 
     // Update active trip in local state engine
     if (trip?.id) {
@@ -449,8 +580,12 @@ export function LiveGpsMap({
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
+      releaseScreen();
       setIsBroadcasting(false);
       setSignal('Phone Broadcast Paused');
+      // Anything still held is sent before stopping, rather than waiting for
+      // the next run that may be days away.
+      void flushBuffer();
       return;
     }
 
@@ -462,6 +597,12 @@ export function LiveGpsMap({
     setIsBroadcasting(true);
     setBroadcastError(null);
     setSignal('Acquiring Satellite GPS Fix...');
+
+    // Every fix after this one is throttled against the last kept; the run
+    // starts fresh so the first is always reported.
+    throttleRef.current = { lastKeptAt: null, lastLat: null, lastLng: null };
+    void holdScreenAwake();
+    void flushBuffer();
 
     // 1. Immediate single fix for instant UI feedback
     navigator.geolocation.getCurrentPosition(
@@ -539,6 +680,39 @@ export function LiveGpsMap({
     };
   }, [tripId, locoId, isBroadcasting, destStation, originStation]);
 
+  /*
+   * Drain the buffer the moment coverage returns.
+   *
+   * Without this the backlog waits for the next fix the handset happens to
+   * keep — up to a minute at the throttled rate, and indefinitely if the
+   * train has stopped, which is exactly when an officer is looking at the
+   * screen wondering why nothing has gone.
+   *
+   * Taking the screen lock again on return matters as much: the browser
+   * releases it whenever the tab is hidden, so without this one glance at
+   * another app ends tracking for the rest of the run.
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const onBack = () => {
+      void flushBuffer();
+      if (isBroadcasting && wakeLockRef.current === null) void holdScreenAwake();
+    };
+
+    window.addEventListener('online', onBack);
+    document.addEventListener('visibilitychange', onBack);
+    const stopWatching = onReturnToForeground(onBack);
+
+    setPendingFixes(readBuffer().length);
+
+    return () => {
+      window.removeEventListener('online', onBack);
+      document.removeEventListener('visibilitychange', onBack);
+      stopWatching();
+    };
+  }, [isBroadcasting]);
+
   // Clean up watcher on unmount
   useEffect(() => {
     return () => {
@@ -548,6 +722,7 @@ export function LiveGpsMap({
       if (simIntervalRef.current) {
         clearInterval(simIntervalRef.current);
       }
+      releaseScreen();
     };
   }, []);
 
@@ -914,14 +1089,32 @@ export function LiveGpsMap({
         indistinguishable before: the map moved either way.
       */}
       {isBroadcasting && !broadcastError && (
-        <div className="bg-emerald-500/15 border-b border-emerald-500/30 text-emerald-200 px-5 py-2.5 text-xs font-medium flex items-center justify-between">
+        <div
+          className={`border-b px-5 py-2.5 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
+            pendingFixes > 0
+              ? 'bg-amber-500/15 border-amber-500/30 text-amber-100'
+              : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-200'
+          }`}
+        >
           <span>
-            {fixesSent === 0
-              ? 'Acquiring a fix. Nothing has reached the control room yet.'
-              : `Control room has confirmed ${fixesSent} position${fixesSent === 1 ? '' : 's'} for this consignment.`}
+            {pendingFixes > 0 ? (
+              <>
+                No signal — holding {pendingFixes} position{pendingFixes === 1 ? '' : 's'} on this
+                phone. They will send themselves when coverage returns; nothing is lost.
+              </>
+            ) : fixesSent === 0 ? (
+              'Acquiring a fix. Nothing has reached the control room yet.'
+            ) : (
+              <>
+                Control room has confirmed {fixesSent} position{fixesSent === 1 ? '' : 's'}.
+                Reporting about once a minute.
+              </>
+            )}
           </span>
           <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">
-            Keep this screen open
+            {screenHeld
+              ? 'Screen held on — keep the phone charged'
+              : 'Keep this screen on, or tracking stops'}
           </span>
         </div>
       )}

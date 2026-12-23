@@ -128,12 +128,30 @@ test('the GPS endpoints are reached through the authenticated helpers', () => {
   const map = readFileSync(join(SRC, 'components', 'LiveGpsMap.tsx'), 'utf8');
 
   assert.ok(
-    map.includes('StateEngine.postGpsFix'),
-    'LiveGpsMap must report positions through postGpsFix, which carries the token'
+    map.includes('StateEngine.postGpsBatch'),
+    'LiveGpsMap must send positions through postGpsBatch, which carries the token'
   );
   assert.ok(
     map.includes('StateEngine.getGpsTrail'),
     'LiveGpsMap must read the trail through getGpsTrail, which carries the token'
+  );
+});
+
+test('a position is buffered before it is sent', () => {
+  const map = stripComments(readFileSync(join(SRC, 'components', 'LiveGpsMap.tsx'), 'utf8'));
+
+  // The buffer is what makes a coverage gap survivable. Posting directly
+  // from the position handler would put the old behaviour back: a fix taken
+  // with no signal is lost, and the trail draws a straight line across the
+  // gap as though the train had gone somewhere it may not have gone.
+  assert.ok(
+    map.includes('writeBuffer(enqueue(readBuffer()'),
+    'LiveGpsMap must write each kept fix to the handset buffer before sending'
+  );
+  assert.ok(
+    map.includes('recordedAt:'),
+    'a buffered fix must carry when it was taken, or a replayed backlog lands ' +
+      'at its arrival time and the train appears to teleport'
   );
 });
 
