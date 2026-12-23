@@ -233,8 +233,40 @@ const FINANCE_GRANT = [
   'system.audit_view',
 ];
 
+/**
+ * Segregation of duties across the two finance roles.
+ *
+ * Both roles previously held `finance.invoices_issue` and
+ * `finance.payments_record` together, so one account could raise a bill
+ * against a customer and then mark that same bill settled. The ledger has
+ * nothing to disagree with: an invoice and a payment that balance each other
+ * look exactly like a debt that was billed and paid. Nobody else need ever
+ * see the transaction.
+ *
+ * The two acts are now split. The accountant prepares and issues the bill and
+ * keeps the books; the treasurer banks the money, reconciles it and disburses.
+ * Clearing a debt therefore takes two people.
+ *
+ * ADMIN, CEO and MD keep both, deliberately — a superuser holding everything
+ * is the point of a superuser, and a business this size needs someone who can
+ * act when one of the two is away. The control is over ordinary operations,
+ * not an absolute one, and an administrator's actions are audited.
+ *
+ * Any of this can be put back in the permissions editor; these are defaults,
+ * not a policy the software imposes.
+ */
 const ACCOUNTANT_GRANT = FINANCE_GRANT.filter(
-  (k) => k !== 'finance.coa_manage' && k !== 'finance.requisitions_disburse'
+  (k) =>
+    k !== 'finance.coa_manage' &&
+    k !== 'finance.requisitions_disburse' &&
+    // Raises the invoice, so must not also bank against it.
+    k !== 'finance.payments_record' &&
+    k !== 'finance.bank_reconciliation'
+);
+
+const TREASURY_GRANT = FINANCE_GRANT.filter(
+  // Banks the money, so must not also be the one who decided it was owed.
+  (k) => k !== 'finance.invoices_issue'
 );
 
 const CARGO_OFFICER_GRANT = [
@@ -268,7 +300,7 @@ export const DEFAULT_ROLE_CAPABILITIES: Record<Role, string[]> = {
   CEO: [...EXECUTIVE_GRANT],
   MD: [...EXECUTIVE_GRANT],
   HEAD_OF_OPERATIONS: [...OPERATIONS_GRANT],
-  HEAD_OF_FINANCE: [...FINANCE_GRANT],
+  HEAD_OF_FINANCE: [...TREASURY_GRANT],
   ACCOUNTANT: [...ACCOUNTANT_GRANT],
   CARGO_OFFICER: [...CARGO_OFFICER_GRANT],
   CUSTOMER: [...CONSIGNEE_GRANT],

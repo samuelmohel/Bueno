@@ -139,15 +139,16 @@ foreach (Capabilities::EXTERNAL_ROLES as $role) {
 // ── Separation of duties ────────────────────────────────────────────────────
 
 /*
- * Whoever raises an invoice ideally should not also record its settlement:
- * one account that can do both can invent a debt and mark it paid, and the
- * ledger will not disagree.
+ * Whoever raises an invoice must not also record its settlement.
  *
- * This is reported rather than enforced. Who signs off what is the operator's
- * decision, not the software's, and a small business where one person is both
- * the accountant and the treasurer is a legitimate way to run — it is simply
- * a control the owner should choose knowingly. The administrative roles are
- * excluded: a superuser holding everything is the point of a superuser.
+ * One account holding both can bill a customer and mark that same bill paid,
+ * and the ledger has nothing to disagree with: an invoice and a payment that
+ * cancel each other look exactly like a debt that was billed and settled.
+ *
+ * The administrative roles are excluded. A superuser holding everything is
+ * the point of a superuser, and a business this size needs someone who can
+ * act when one of the two finance staff is away; those actions are audited.
+ * The control is over ordinary operations, not an absolute one.
  */
 $combined = [];
 foreach ($matrix as $role => $caps) {
@@ -159,13 +160,27 @@ foreach ($matrix as $role => $caps) {
         $combined[] = $role;
     }
 }
-if ($combined !== []) {
-    echo "  [NOTE] these roles both issue invoices and record payments against them:\n";
-    echo "         " . implode(', ', $combined) . "\n";
-    echo "         Consider splitting the two if you want segregation of duties.\n";
-} else {
-    check('invoice issue and payment recording are held by different roles', true);
+check(
+    'no operational role both issues invoices and records payments against them',
+    $combined === [],
+    'both held by: ' . implode(', ', $combined)
+        . ' — one account can raise a debt and mark it settled'
+);
+
+// The same separation, stated from the other side: somebody must still be
+// able to do each of them, or the split has simply broken billing.
+$canIssue = [];
+$canBank  = [];
+foreach ($matrix as $role => $caps) {
+    if (in_array('finance.invoices_issue', $caps, true)) {
+        $canIssue[] = $role;
+    }
+    if (in_array('finance.payments_record', $caps, true)) {
+        $canBank[] = $role;
+    }
 }
+check('at least one role can issue an invoice', $canIssue !== []);
+check('at least one role can record a payment', $canBank !== []);
 
 // A siding must not be able to delete the contract it is loading against.
 $cargo = $matrix['CARGO_OFFICER'] ?? [];
