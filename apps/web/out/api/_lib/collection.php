@@ -32,7 +32,7 @@ final class Collection
      * @param array{
      *   table: string,
      *   entity: string,
-     *   capabilities: array{read:string,write?:string,delete?:string,purge?:string},
+     *   capabilities: array{read:string,write?:string,create?:string|string[],delete?:string,purge?:string},
      *   scope?: array{company?:string,station?:string[]},
      *   idColumn?: string,
      *   naturalKey?: string,
@@ -271,6 +271,45 @@ final class Collection
                     // the record that is already there, not a second copy.
                     $id = (string) ($existing[$idColumn] ?? '');
                 }
+            }
+        }
+
+        /*
+         * Opening a record and amending one are different acts.
+         *
+         * The write gate above runs before anything is known about whether a
+         * record already exists, so a collection that needs one capability to
+         * create and a weaker one to edit could not express it: deals.php
+         * required deals.create for every write, which meant Head of
+         * Operations held deals.edit and deals.approve and could use neither.
+         * The capability was reachable only by an account that could already
+         * open contracts of its own, which is the opposite of the split.
+         *
+         * So the write slot now names everything allowed through the door,
+         * and an optional 'create' slot is checked here, once it is known
+         * that there is nothing to amend.
+         */
+        if ($existing === null && isset($spec['capabilities']['create'])) {
+            $needed = $spec['capabilities']['create'];
+            $held   = is_array($needed)
+                ? array_filter($needed, static fn($c) => Rbac::can($actor, $c)) !== []
+                : Rbac::can($actor, $needed);
+
+            if (!$held) {
+                $name = is_array($needed) ? implode(' or ', $needed) : $needed;
+                Audit::record(
+                    'authz.denied',
+                    'capability',
+                    is_array($needed) ? ($needed[0] ?? '') : $needed,
+                    Audit::DENIED,
+                    ['entity' => $entity, 'reason' => 'create_requires_stronger_capability'],
+                    $actor
+                );
+                Response::error(
+                    sprintf('Creating a new %s requires the %s capability.', $entity, $name),
+                    403,
+                    ['requiredCapability' => $needed]
+                );
             }
         }
 
