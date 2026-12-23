@@ -163,6 +163,13 @@ export function LiveGpsMap({
   const [signal, setSignal] = useState<string>('Phone GPS Ready');
   const [isBroadcasting, setIsBroadcasting] = useState<boolean>(false);
   const [broadcastError, setBroadcastError] = useState<string | null>(null);
+  /*
+   * Fixes the SERVER has accepted, not fixes the phone has taken.
+   *
+   * The distinction is the whole point: an officer watching the map move
+   * cannot otherwise tell whether the control room is receiving anything.
+   */
+  const [fixesSent, setFixesSent] = useState<number>(0);
   const [mapMode, setMapMode] = useState<'MAP' | 'RADAR'>('MAP');
   const [showCallModal, setShowCallModal] = useState<boolean>(false);
   const [smsSent, setSmsSent] = useState<boolean>(false);
@@ -270,25 +277,47 @@ export function LiveGpsMap({
     setProgress(pct);
     setLastPing(timeNow);
     setSignal('Live Phone Satellite GPS (Locked)');
-    setBroadcastError(null);
 
-    // Save to SQL GPS Logs
-    fetch('/api/gps.php', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        locomotiveId: locoId,
-        tripId: tripId,
-        lat,
-        lng,
-        speed: spd,
-        heading: pos.coords.heading || brg,
-        accuracy: acc,
-        batteryLevel: battery,
-        officerPhone: officer.phone,
-        signalQuality: 'MOBILE_PHONE_GPS_LIVE',
-      }),
-    }).catch(() => {});
+    /*
+     * Send the fix to the server.
+     *
+     * This used to be a bare `fetch('/api/gps.php', …).catch(() => {})` with
+     * no Authorization header. POST /api/gps.php requires ops.loading_update,
+     * so every position an escort officer broadcast came back 401 and was
+     * dropped — and because fetch only rejects on a *network* failure, not on
+     * an HTTP error status, the `.catch` never ran and nothing was reported.
+     * The map moved the train on the officer's own screen while the server
+     * recorded nothing at all, which is the worst possible failure for
+     * tracking: it looks like it is working.
+     *
+     * StateEngine.postGpsFix attaches the session token and rejects on
+     * failure. Its docblock describes an identical bug fixed in the dispatch
+     * screen; this component was never migrated with it.
+     */
+    void StateEngine.postGpsFix({
+      tripId,
+      locomotiveId: locoId || undefined,
+      lat,
+      lng,
+      speed: spd,
+      heading: pos.coords.heading || brg,
+      accuracy: acc,
+      batteryLevel: battery,
+      officerPhone: officer.phone || undefined,
+      signalQuality: 'MOBILE_PHONE_GPS_LIVE',
+    })
+      .then(() => {
+        setFixesSent((n) => n + 1);
+        setBroadcastError(null);
+      })
+      .catch((err: any) => {
+        // Say so on the screen the officer is holding. A fix the server
+        // refused is a fix nobody will ever see.
+        setBroadcastError(
+          `Position not recorded: ${err?.message || 'the server refused it'}. ` +
+            'The control room is not seeing this train.'
+        );
+      });
 
     // Update active trip in local state engine
     if (trip?.id) {
@@ -365,34 +394,20 @@ export function LiveGpsMap({
       setLastPing(timeNow);
       setAccuracy(3);
 
-      // Save to SQL GPS Logs
-      fetch('/api/gps.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          locomotiveId: locoId,
-          tripId: tripId,
-          lat: curLat,
-          lng: curLng,
-          speed: liveSpeed,
-          heading: brg,
-          accuracy: 3,
-          batteryLevel: 94,
-          officerPhone: officer.phone,
-          signalQuality: 'SIMULATED_RAIL_CORRIDOR_TELEMETRY',
-        }),
-      }).catch(() => {});
-
-      if (trip?.id) {
-        StateEngine.updateTrip(trip.id, {
-          curLat,
-          curLng,
-          speed: liveSpeed,
-          lastGpsPing: timeNow,
-          progressPercent: pct,
-          status: progressRatio >= 1 ? 'COMPLETED' : 'IN_TRANSIT',
-        });
-      }
+      /*
+       * Nothing is written anywhere. This animates the map and only the map.
+       *
+       * It used to POST each simulated point to /api/gps.php tagged
+       * SIMULATED_RAIL_CORRIDOR_TELEMETRY, and to write the real trip's
+       * status — ending at COMPLETED when the animation reached the far end.
+       * A presentation button would therefore have signed off a real
+       * consignment as delivered, with a trail of invented positions behind
+       * it to corroborate the delivery. It never actually happened only
+       * because the unauthenticated POST was being rejected with a 401; the
+       * moment that was fixed, the demo would have begun falsifying records.
+       *
+       * A demo that writes to the production telemetry log is not a demo.
+       */
 
       if (progressRatio >= 1) {
         clearInterval(simIntervalRef.current);
@@ -475,12 +490,19 @@ export function LiveGpsMap({
     const fetchLatestRemoteGps = async () => {
       if (isBroadcasting) return;
 
+      // Also previously a bare fetch with no token. GET /api/gps.php requires
+      // ops.gps_telemetry, so the control room's own map was polling a 401
+      // every four seconds and falling back to the trip's last stored
+      // position — which is why the map could look plausible while the
+      // breadcrumb trail stayed empty.
+      // Keyed on the trip, not the locomotive: the server's trail query
+      // matches the tripId column, and the same locomotive runs many trips.
+      if (!tripId) return;
+
       try {
-        const query = tripId ? `tripId=${encodeURIComponent(tripId)}` : `locomotiveId=${encodeURIComponent(locoId)}`;
-        const res = await fetch(`/api/gps.php?${query}`);
-        const json = await res.json();
-        if (json.status === 'success' && json.latest) {
-          const l = json.latest;
+        const { latest } = await StateEngine.getGpsTrail(tripId, 1);
+        if (latest) {
+          const l = latest;
           const rLat = Number(l.lat);
           const rLng = Number(l.lng);
 
@@ -844,9 +866,9 @@ export function LiveGpsMap({
             <button
               onClick={startSimulation}
               className="bg-brand hover:bg-brand-dark text-white text-xs font-extrabold px-4 py-2.5 rounded-xl transition-all shadow-md flex items-center justify-center gap-1.5"
-              title="Smoothly simulate rail freight transit along Nigerian railway corridor (Ideal for laptop presentations)"
+              title="Animates the map only. Records nothing against this consignment."
             >
-              <span> Simulate Rail Movement (Presentation Demo)</span>
+              <span> Simulate Rail Movement (Demo — records nothing)</span>
             </button>
           ) : (
             <div className="flex items-center gap-1.5">
@@ -883,6 +905,26 @@ export function LiveGpsMap({
           </button>
         </div>
       </div>
+
+      {/*
+        CONFIRMED-RECEIPT BANNER
+
+        An officer in the field needs to know the control room is actually
+        receiving them, not that their own phone has a fix. These two were
+        indistinguishable before: the map moved either way.
+      */}
+      {isBroadcasting && !broadcastError && (
+        <div className="bg-emerald-500/15 border-b border-emerald-500/30 text-emerald-200 px-5 py-2.5 text-xs font-medium flex items-center justify-between">
+          <span>
+            {fixesSent === 0
+              ? 'Acquiring a fix. Nothing has reached the control room yet.'
+              : `Control room has confirmed ${fixesSent} position${fixesSent === 1 ? '' : 's'} for this consignment.`}
+          </span>
+          <span className="text-[10px] uppercase font-bold tracking-wider opacity-80">
+            Keep this screen open
+          </span>
+        </div>
+      )}
 
       {/* GPS BROADCAST ERROR BANNER */}
       {broadcastError && (

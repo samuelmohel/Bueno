@@ -147,6 +147,7 @@ run_unit_test "capability registry (unit)" scripts/tests/rbac.test.ts
 run_unit_test "record comparison (unit)"   scripts/tests/datastore.test.ts
 run_unit_test "corridor gauge registry"    scripts/tests/corridor-parity.test.ts
 run_unit_test "stalled consignments"       scripts/tests/stalled.test.ts
+run_unit_test "client auth hygiene"        scripts/tests/client-auth-hygiene.test.ts
 
 echo
 echo "══ generated PHP mirror is in sync ════════════════════════════════════"

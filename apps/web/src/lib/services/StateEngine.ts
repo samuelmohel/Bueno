@@ -965,6 +965,56 @@ class StateEngineService {
     await api.post('gps.php', body);
   }
 
+  /**
+   * Raise an operational notification for the control room.
+   *
+   * The portals used to do this with a bare
+   * `fetch('/api/notifications.php', {body: JSON.stringify(payload)})`,
+   * which failed twice over: no Authorization header, so the server answered
+   * 401, and the record was sent unwrapped, so even with a token it would
+   * have been a 422 — Collection::write requires {action, record}. Since
+   * fetch does not reject on an HTTP error status, neither failure was ever
+   * reported. The notification appeared in the officer's own localStorage
+   * feed and nowhere else, so "train departed" never reached operations.
+   *
+   * Resolves either way: a notification that cannot be filed must not stop
+   * the dispatch it was describing. It logs, and the caller carries on.
+   */
+  async raiseNotification(note: {
+    id?: string;
+    title: string;
+    body?: string;
+    time?: string;
+    type?: string;
+    targetId?: string;
+    targetTab?: string;
+  }): Promise<boolean> {
+    if (!note?.title) return false;
+
+    const record: Record<string, unknown> = {
+      id: note.id || `ntf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+      title: note.title,
+      // The column is readInt, an integer. A `read: false` was silently
+      // dropped by the validator, which is harmless but misleading.
+      readInt: 0,
+    };
+    if (note.body) record.body = note.body;
+    if (note.time) record.time = note.time;
+    if (note.type) record.type = note.type;
+    if (note.targetId) record.targetId = note.targetId;
+    if (note.targetTab) record.targetTab = note.targetTab;
+
+    try {
+      await STORES.bueno_notifications.upsert(record);
+      return true;
+    } catch (err) {
+      console.error(
+        `[StateEngine] notification not filed: ${err instanceof Error ? err.message : String(err)}`
+      );
+      return false;
+    }
+  }
+
   /** Latest fix and breadcrumb trail for a trip. */
   async getGpsTrail(tripId: string, limit = 50): Promise<{ latest: any; breadcrumbs: any[] }> {
     const { data } = await api.get(

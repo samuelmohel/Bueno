@@ -43,7 +43,25 @@ Collection::handle([
         // Any signed-in user may read their notification feed; 'account' is
         // held by every role including consignees.
         'read'   => 'account',
-        'write'  => 'analytics',
+
+        /*
+         * Raising one takes either the analytics desk's capability or an
+         * operational one.
+         *
+         * 'analytics' alone meant a cargo officer could not file a
+         * notification, which is a problem because the officer is who the
+         * events belong to: a train departing a siding, a wagon stopped for
+         * damage, an insurance flag raised during discharge. The portal
+         * posted them anyway and the server refused every one.
+         *
+         * Widening this is a small grant: a notification carries a title,
+         * body and a pointer to a record. It targets no individual and
+         * confers nothing. An officer who holds ops.loading_update can
+         * already write the consignment the notification merely describes,
+         * so this is strictly less authority than they have.
+         */
+        'write'  => ['analytics', 'ops.loading_update'],
+
         'delete' => 'system.purge_data',
         'purge'  => 'system.purge_data',
     ],
