@@ -7,8 +7,9 @@
  * invoice that closes the deal, using a separate account for each stage so
  * that role separation is exercised and not merely assumed.
  *
- *   php scripts/tests/e2e-live.php
- *   php scripts/tests/e2e-live.php --cleanup
+ *   php scripts/tests/e2e-live.php            run the walkthrough, leave the records
+ *   php scripts/tests/e2e-live.php --cleanup  run it, then remove what it wrote
+ *   php scripts/tests/e2e-live.php --sweep    remove what ANY earlier run wrote, then stop
  *
  * It needs one administrator sign-in. Everything else it provisions for
  * itself: the staff accounts it needs are minted at the start, used once, and
@@ -32,6 +33,7 @@ const DEFAULT_URL = 'https://360.specklessinnovations.com';
 
 $BASE    = rtrim((string) (getenv('BUENO_URL') ?: DEFAULT_URL), '/');
 $CLEANUP = in_array('--cleanup', $argv, true);
+$SWEEP   = in_array('--sweep', $argv, true);
 $RUN     = strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
 
 /**
@@ -463,6 +465,107 @@ if ($perm['code'] !== 200) {
         info('will be refused work they should be allowed to do.');
         echo "\n";
     }
+}
+
+// ── Sweep: remove everything any earlier run left behind ────────────────────
+//
+// --cleanup only knows about the run that is happening now. A run that was
+// interrupted, or one from before the cleanup covered companies and
+// enquiries, leaves records in a live database that nobody will recognise
+// months later. This finds them by the conventions this script writes under
+// and removes them, then stops.
+//
+// Every address it writes is at example.com, a reserved domain that cannot
+// belong to a real customer, so matching on it cannot catch live business.
+
+if ($SWEEP) {
+    hr('SWEEP  Removing test records from earlier runs');
+
+    $removed = 0;
+    $failed  = 0;
+
+    $drop = static function (string $endpoint, string $id, string $label) use ($admin, &$removed, &$failed): void {
+        $r = req('POST', "/api/$endpoint", ['action' => 'delete', 'id' => $id], $admin);
+        if (in_array($r['code'], [200, 201], true)) {
+            $removed++;
+            echo "  [done] $label\n";
+        } else {
+            $failed++;
+            echo "  [skip] $label — " . msg($r) . "\n";
+        }
+    };
+
+    // Order matters only for legibility; nothing here is referential.
+    $plan = [
+        ['invoices.php',        'invoices.php',        'invoiceNumber', 'INV-E2E-',  'invoice'],
+        ['trips.php',           'trips.php',           'tripId',        'TRIP-E2E-', 'consignment'],
+        ['deals.php',           'deals.php',           'dealNumber',    'BFO-E2E-',  'deal'],
+    ];
+
+    foreach ($plan as [$readFrom, $deleteTo, $field, $prefix, $noun]) {
+        $list = req('GET', '/api/' . $readFrom, null, $admin);
+        if ($list['code'] !== 200) {
+            warn("could not read $noun list", msg($list));
+            continue;
+        }
+        foreach (rows($list) as $row) {
+            $value = (string) ($row[$field] ?? '');
+            if ($value !== '' && str_starts_with($value, $prefix)) {
+                $drop($deleteTo, (string) ($row['id'] ?? ''), "$noun $value");
+            }
+        }
+    }
+
+    // Accounts: every one this script mints is e2e.<something>@example.com.
+    $users = req('GET', '/api/users.php', null, $admin);
+    if ($users['code'] === 200) {
+        foreach (rows($users) as $u) {
+            $email = strtolower((string) ($u['email'] ?? ''));
+            if (str_starts_with($email, 'e2e.') && str_ends_with($email, '@example.com')) {
+                $drop('users.php', (string) ($u['id'] ?? ''), "account $email");
+            }
+        }
+    } else {
+        warn('could not read the user directory', msg($users));
+    }
+
+    // Registry entries and enquiries, matched on the reserved domain so a
+    // real organisation can never be caught by this.
+    $companies = req('GET', '/api/companies.php', null, $admin);
+    if ($companies['code'] === 200) {
+        foreach (rows($companies) as $c) {
+            $email = strtolower((string) ($c['contactEmail'] ?? ''));
+            $name  = (string) ($c['name'] ?? '');
+            if (str_ends_with($email, '@example.com') || str_starts_with($name, 'E2E Test Freight ')) {
+                $drop('companies.php', (string) ($c['id'] ?? ''), "company $name");
+            }
+        }
+    } else {
+        warn('could not read the company registry', msg($companies));
+    }
+
+    $enquiries = req('GET', '/api/client_requests.php', null, $admin);
+    if ($enquiries['code'] === 200) {
+        foreach (rows($enquiries) as $e) {
+            $email = strtolower((string) ($e['email'] ?? ''));
+            if (str_ends_with($email, '@example.com')) {
+                $drop(
+                    'client_requests.php',
+                    (string) ($e['id'] ?? ''),
+                    'enquiry ' . (string) ($e['companyName'] ?? $e['id'] ?? '')
+                );
+            }
+        }
+    } else {
+        warn('could not read the enquiry queue', msg($enquiries));
+    }
+
+    hr();
+    printf("  SWEEP: %d record(s) removed, %d could not be removed\n", $removed, $failed);
+    echo "  finished: ", gmdate('Y-m-d H:i:s'), " UTC\n";
+    hr();
+    echo "\n";
+    exit($failed === 0 ? 0 : 1);
 }
 
 // ── Stage 1: the public enquiry ─────────────────────────────────────────────
@@ -1181,6 +1284,16 @@ if ($CLEANUP) {
     foreach ($CREATED['users'] as $u) {
         $r = req('POST', '/api/users.php', ['action' => 'delete', 'id' => $u['id']], $admin);
         echo '  ', in_array($r['code'], [200, 201], true) ? '[done]' : '[skip]', " user {$u['email']}\n";
+    }
+    // These two were left behind by every earlier run: the registry entry the
+    // customer was attached to, and the enquiry that started the whole thing.
+    foreach ($CREATED['companies'] as $id) {
+        $r = req('POST', '/api/companies.php', ['action' => 'delete', 'id' => $id], $admin);
+        echo '  ', in_array($r['code'], [200, 201], true) ? '[done]' : '[skip]', " company $id\n";
+    }
+    foreach ($CREATED['enquiries'] as $id) {
+        $r = req('POST', '/api/client_requests.php', ['action' => 'delete', 'id' => $id], $admin);
+        echo '  ', in_array($r['code'], [200, 201], true) ? '[done]' : '[skip]', " enquiry $id\n";
     }
 } else {
     echo "\n  The records below were left in place so you can inspect them in the\n";
