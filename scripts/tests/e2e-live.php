@@ -1222,18 +1222,27 @@ if ($acct['token'] !== null) {
         'email' => 'e2e.escalate2.' . strtolower($RUN) . '@example.com', 'role' => 'ADMIN',
     ], $acct['token']), 403, 'an accountant cannot mint an administrator');
 
-    // Reported, not asserted: whether the accountant may also bank the money
-    // is the operator's control decision, and the shipped defaults allow it.
-    $r = req('POST', '/api/invoices.php', [
-        'action' => 'record_payment', 'id' => $invoiceNumber, 'amount' => 0.01,
-    ], $acct['token']);
-    if ($r['code'] === 403) {
-        pass('an accountant who raises invoices cannot also bank the money');
-    } else {
-        warn('the accountant can both issue an invoice and record payment against it',
-            'segregation of duties is not enforced for ACCOUNTANT — consider removing '
-            . 'finance.payments_record from that role in the permissions editor');
-    }
+    // Segregation of duties: the account that raised the bill must not be
+    // able to mark it settled, or one person can invent a debt and clear it.
+    expect(
+        req('POST', '/api/invoices.php', [
+            'action' => 'record_payment', 'id' => $invoiceNumber, 'amount' => 0.01,
+        ], $acct['token']),
+        403,
+        'an accountant who raises invoices cannot also bank the money'
+    );
+}
+
+// And the same separation from the other side.
+if ($finance['token'] !== null) {
+    expect(
+        req('POST', '/api/invoices.php', [
+            'action' => 'upsert',
+            'record' => ['invoiceNumber' => 'INV-E2E-TREAS-' . $RUN, 'companyName' => $company, 'totalAmount' => 1],
+        ], $finance['token']),
+        403,
+        'the treasurer who banks the money cannot raise the invoice'
+    );
 }
 
 if ($ops['token'] !== null) {
