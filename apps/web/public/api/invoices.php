@@ -127,6 +127,12 @@ Collection::handle([
     ],
 
     'scope'     => ['company' => 'companyName'],
+
+    // record_payment above already accepts either the id or the invoice
+    // number; issuing and amending must match, or re-issuing an invoice by
+    // number raises a second one for the same freight.
+    'naturalKey' => 'invoiceNumber',
+
     'orderBy'   => '`updated_at` DESC, `id` DESC',
     'versioned' => true,
 

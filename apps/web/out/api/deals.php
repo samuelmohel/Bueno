@@ -30,6 +30,12 @@ Collection::handle([
     ],
 
     'scope'     => ['company' => 'company'],
+
+    // The contract reference the commercial desk works from, so a write that
+    // names the deal but not its surrogate id updates it rather than opening
+    // a second contract under the same number.
+    'naturalKey' => 'dealNumber',
+
     'orderBy'   => '`updated_at` DESC, `id` DESC',
     'versioned' => true,
 

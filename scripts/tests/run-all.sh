@@ -158,6 +158,14 @@ echo
 echo "══ migration SQL hygiene ══════════════════════════════════════════════"
 "$PHP" scripts/tests/migration-sql-hygiene.php || TOTAL_FAIL=$((TOTAL_FAIL+1))
 
+# The authorization matrix is the one piece of state where being wrong is
+# silent: a missing capability looks like a broken feature and an extra one
+# looks like nothing at all. A live installation inherited a half-migrated
+# matrix from the legacy importer and nothing anywhere reported it.
+echo
+echo "══ authorization hygiene ══════════════════════════════════════════════"
+"$PHP" scripts/tests/authorization-hygiene.php || TOTAL_FAIL=$((TOTAL_FAIL+1))
+
 run_suite "authentication and RBAC" scripts/tests/api-integration.sh
 run_suite "endpoint hardening"      scripts/tests/api-endpoints.sh
 

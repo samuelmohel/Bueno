@@ -70,6 +70,11 @@ Collection::handle([
         'station' => ['origin', 'destination'],
     ],
 
+    // The identifier a siding actually uses. Without this, a write that
+    // names the consignment but not its surrogate id inserts a duplicate
+    // instead of updating, and the status transition rules below never fire.
+    'naturalKey' => 'tripId',
+
     'orderBy'   => '`updated_at` DESC, `id` DESC',
     'versioned' => true,
 
