@@ -8,6 +8,7 @@ import { notify, confirmAction } from '@/lib/notify';
 import { BRAND } from '@/lib/theme';
 import { loadWindow, unloadWindow, recorded, tripDuration, toSheetClock } from '@/lib/tally';
 import { checkRoute } from '@/lib/corridor';
+import { findStalledConsignments, summariseStalls, describeSilence } from '@/lib/stalled';
 import {
   StateEngine,
   DEFAULT_ROLE_TAB_PERMISSIONS,
@@ -2276,6 +2277,53 @@ ${invitation.url}`,
     [selectedMonth, trips, tripsByMonth]
   );
 
+  /*
+   * Consignments that have gone quiet while still holding their wagons.
+   *
+   * Deliberately computed from `trips` and not from monthScopedTrips or
+   * activeReportTrips: a consignment abandoned in March is exactly the thing
+   * this panel exists to surface, and scoping it to the selected reporting
+   * month would hide every case older than the one being looked at. The date
+   * filters above this panel are for the audit report; this is a standing
+   * exception list, not a report.
+   */
+  const stalledConsignments = useMemo(() => findStalledConsignments(trips), [trips]);
+  const stallSummary = useMemo(() => summariseStalls(stalledConsignments), [stalledConsignments]);
+
+  /*
+   * Close out a forgotten consignment and release its rake.
+   *
+   * The status written is CANCELLED rather than COMPLETED on purpose: nobody
+   * counted this freight off the train, so recording it as delivered would
+   * put a signature on a delivery that never happened — the same fault the
+   * trip state machine exists to prevent. If the freight did in fact arrive,
+   * the discharge tally is the route to COMPLETED, not this button.
+   *
+   * The server decides whether the transition is legal; this only asks. The
+   * write is optimistic — if the server refuses it, StateEngine raises
+   * `bueno_write_failed` and ToastHost shows the reason, so a refusal is not
+   * swallowed here.
+   */
+  const releaseStalledConsignment = async (row: { tripId: string; id: string; wagonsHeld: number }) => {
+    const ok = await confirmAction({
+      title: 'Cancel this consignment and release its wagons?',
+      body:
+        `${row.tripId} will be marked CANCELLED, which returns ` +
+        `${row.wagonsHeld} wagon(s) to the available fleet.\n\n` +
+        'Use this only for a consignment that was abandoned or opened in error. ' +
+        'If the freight actually ran, record the discharge tally instead, so the ' +
+        'trip completes with its cargo counted off the train rather than being ' +
+        'written off as cancelled.',
+      confirmLabel: 'Cancel consignment',
+      destructive: true,
+    });
+    if (!ok) return;
+
+    StateEngine.updateTrip(row.id || row.tripId, { status: 'CANCELLED' });
+    setTrips(StateEngine.getTrips());
+    notify.success(`${row.tripId} cancelled. Its wagons return to the fleet.`);
+  };
+
   const activeReportTrips = monthScopedTrips.filter((t: any) => {
     if (reportDateFilter === 'ALL') return true;
     const cat = StateEngine.getDateCategory(t.dispatchTime || t.createdAt || t.departedAt);
@@ -4214,6 +4262,136 @@ ${invitation.url}`,
                 <p className="text-2xl font-black text-emerald-600 font-mono">{cargoIntegrityPct}% Intact</p>
                 <span className="text-[10px] text-slate-500 font-bold">{totalReportDamages} Defect(s) Recorded</span>
               </div>
+            </div>
+
+            {/*
+              ─── STALLED CONSIGNMENT EXCEPTION LIST ───
+
+              Ignores the date filters above by design. A consignment left open
+              in March is precisely what this is for, and scoping it to the
+              selected reporting month would hide every case but the newest.
+            */}
+            <div
+              className={`p-6 rounded-3xl border shadow-sm space-y-4 ${
+                stallSummary.total === 0
+                  ? 'bg-white border-slate-200'
+                  : stallSummary.abandoned > 0
+                  ? 'bg-rose-50 border-rose-200'
+                  : 'bg-amber-50 border-amber-200'
+              }`}
+            >
+              <div className="flex flex-wrap justify-between items-start gap-3 border-b border-slate-200/70 pb-3">
+                <div>
+                  <span className="text-[10px] font-mono font-bold text-slate-700 uppercase tracking-wider">
+                    ROLLING STOCK EXCEPTION WATCH
+                  </span>
+                  <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                    {stallSummary.total > 0 && (
+                      <AlertTriangle
+                        className={`w-4 h-4 ${stallSummary.abandoned > 0 ? 'text-rose-600' : 'text-amber-600'}`}
+                      />
+                    )}
+                    Consignments Still Open & Holding Wagons
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-1 max-w-3xl">
+                    A trip that is never closed keeps its rake out of the fleet for ever. These have had
+                    no update for longer than their stage allows — close them, or find out why they stopped.
+                  </p>
+                </div>
+
+                {stallSummary.total > 0 && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {stallSummary.abandoned > 0 && (
+                      <span className="bg-rose-600 text-white text-[10px] font-extrabold px-3 py-1.5 rounded-xl">
+                        {stallSummary.abandoned} Abandoned
+                      </span>
+                    )}
+                    {stallSummary.overdue > 0 && (
+                      <span className="bg-amber-500 text-white text-[10px] font-extrabold px-3 py-1.5 rounded-xl">
+                        {stallSummary.overdue} Overdue
+                      </span>
+                    )}
+                    <span className="bg-slate-900 text-white text-[10px] font-extrabold px-3 py-1.5 rounded-xl font-mono">
+                      {stallSummary.wagonsHeld} Wagon(s) Withheld
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {stallSummary.total === 0 ? (
+                <div className="p-6 text-center bg-emerald-50 rounded-2xl border border-dashed border-emerald-200">
+                  <p className="text-xs font-black text-emerald-800">
+                    Every open consignment is moving within its expected window.
+                  </p>
+                  <p className="text-[11px] text-emerald-700 mt-1 font-mono">
+                    No wagons are being held out of the fleet by a forgotten trip.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {stalledConsignments.map((row) => (
+                    <div
+                      key={row.id || row.tripId}
+                      className="bg-white p-4 rounded-2xl border border-slate-200 flex flex-col lg:flex-row lg:items-center gap-3 justify-between"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`text-[9px] font-extrabold px-2 py-0.5 rounded-lg uppercase tracking-wider ${
+                              row.severity === 'ABANDONED'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {row.severity === 'ABANDONED' ? 'Abandoned' : 'Overdue'}
+                          </span>
+                          <span className="font-mono text-xs font-black text-slate-900">{row.tripId}</span>
+                          <span className="text-xs font-bold text-slate-700 truncate">{row.company}</span>
+                          {row.origin && row.destination && (
+                            <span className="font-mono text-[10px] text-slate-500">
+                              {row.origin} → {row.destination}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] text-slate-600">{row.reason}</p>
+
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-mono text-slate-500">
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {row.status} · no update for {describeSilence(row.hoursSilent)} (bar: {row.thresholdHours}h)
+                          </span>
+                          {row.wagonsHeld > 0 && (
+                            <span className="flex items-center gap-1">
+                              <Train className="w-3 h-3" />
+                              {row.wagonIds.slice(0, 4).join(', ')}
+                              {row.wagonIds.length > 4 ? ` +${row.wagonIds.length - 4} more` : ''}
+                            </span>
+                          )}
+                          {row.lastOfficer && <span>Last officer on record: {row.lastOfficer}</span>}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          onClick={() => setActiveTab('telemetry')}
+                          className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold px-3.5 py-2 rounded-xl transition-all"
+                        >
+                          Track
+                        </button>
+                        {StateEngine.can('ops.loading_update') && (
+                          <button
+                            onClick={() => releaseStalledConsignment(row)}
+                            className="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold px-3.5 py-2 rounded-xl transition-all"
+                          >
+                            Cancel & Release
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* ROUTE FLOW DISTRIBUTION & FINANCE PRICING STATUS */}
@@ -7343,6 +7521,36 @@ ${invitation.url}`,
                 <span className="text-[10px] text-slate-500 font-bold">Cumulative Fleet Capacity</span>
               </div>
             </div>
+
+            {/*
+              Answers the question this page actually provokes: "why is a wagon
+              shown in transit when I can see it standing in the yard?" The
+              honest answer is almost always a consignment nobody closed, and
+              until now the page gave no way to find out.
+            */}
+            {stallSummary.wagonsHeld > 0 && (
+              <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-xs font-black text-amber-900">
+                      {stallSummary.wagonsHeld} of these wagons are held by {stallSummary.total} consignment(s)
+                      that have gone quiet.
+                    </p>
+                    <p className="text-[11px] text-amber-800 mt-0.5">
+                      A wagon counts as in use while any trip carrying it is still open. If a wagon is
+                      standing in the yard but shown in transit, its trip was never closed.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setActiveTab('analytics')}
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold px-4 py-2 rounded-xl shrink-0 transition-all"
+                >
+                  Review & Release
+                </button>
+              </div>
+            )}
 
             {/* FLEET MANAGEMENT TABLE */}
             <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-5">
