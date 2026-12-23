@@ -24,7 +24,19 @@ Collection::handle([
 
     'capabilities' => [
         'read'   => 'deals.view',
-        'write'  => 'deals.create',
+
+        /*
+         * Opening a contract and amending one are separate acts.
+         *
+         * This read 'deals.create' for every write, so amending a deal
+         * required the capability to open one — and Head of Operations, which
+         * holds deals.edit and deals.approve precisely so that operations can
+         * clear and adjust a contract without being able to create commercial
+         * business, could use neither. Every edit came back 403.
+         */
+        'write'  => ['deals.create', 'deals.edit'],
+        'create' => 'deals.create',
+
         'delete' => 'deals.delete',
         'purge'  => 'system.purge_data',
     ],
