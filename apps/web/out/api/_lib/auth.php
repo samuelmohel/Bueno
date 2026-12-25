@@ -413,19 +413,96 @@ final class Auth
     public static function validateSecretStrength(string $secret): array
     {
         $problems = [];
-        $min = Config::int('MIN_PASSWORD_LENGTH', 8);
+
+        /*
+         * Twelve, not eight.
+         *
+         * Eight characters of anything a person invents and can remember is
+         * inside the reach of an offline guessing run against a stolen hash.
+         * bcrypt slows that down; it does not stop it. The accounts this
+         * protects can raise an invoice, release a rake and read every
+         * client's rates, so the floor is set where length actually does the
+         * work rather than where it is merely traditional.
+         *
+         * Issued credentials are already well past this — they are three
+         * random groups of five. The floor is for the password somebody
+         * chooses afterwards, which is the weak one.
+         *
+         * Applied when a password is set or changed, never at sign-in, so
+         * nobody is locked out of an account they already hold.
+         */
+        $min = Config::int('MIN_PASSWORD_LENGTH', 12);
 
         if (strlen($secret) < $min) {
             $problems[] = "Must be at least {$min} characters.";
         }
-        $wellKnown = ['1111', '2222', '3333', '4444', '6666', '7777', '8888', '9999', '1234', 'demo1234', 'password', 'admin'];
-        if (in_array(strtolower($secret), $wellKnown, true)) {
+
+        /*
+         * A short blocklist of the values people actually type when a form
+         * demands a password and they intend to change it later.
+         *
+         * Compared after folding case and stripping the padding that defeats
+         * a plain list: "Password1234" and "admin   " are the same guess an
+         * attacker makes first.
+         */
+        $wellKnown = [
+            '1111', '2222', '3333', '4444', '6666', '7777', '8888', '9999',
+            '1234', '12345678', '123456789', '1234567890',
+            'demo1234', 'password', 'password1', 'password123', 'passw0rd',
+            'admin', 'administrator', 'welcome', 'welcome1', 'qwerty',
+            'letmein', 'changeme', 'bueno', 'buenologistics', 'freight',
+        ];
+        $folded = strtolower(trim($secret));
+        $folded = preg_replace('/[^a-z0-9]/', '', $folded) ?? $folded;
+
+        if (in_array($folded, $wellKnown, true)) {
             $problems[] = 'That value is a well-known default and cannot be used.';
         }
         if (preg_match('/^(.)\1*$/', $secret) === 1) {
             $problems[] = 'Cannot be a single repeated character.';
         }
+
+        // "abcdefghijkl" and "123456789012" clear a length check and nothing
+        // else: a run of consecutive characters is the second guess made.
+        if (strlen($secret) >= 6 && self::isSequential($secret)) {
+            $problems[] = 'Cannot be a simple run of consecutive characters.';
+        }
+
         return $problems;
+    }
+
+    /**
+     * Is this just a run along the alphabet, the digits, or a keyboard row?
+     *
+     * Checked as a substring of the runs themselves rather than by stepping
+     * character to character. Stepping looks right and misses the obvious
+     * case: in "123456789012" the step from 9 to 0 is minus nine, so a
+     * step-based check reports it as not a sequence and accepts the most
+     * guessable twelve characters on the keypad.
+     *
+     * Both directions, because "987654321" is the same idea backwards.
+     */
+    private static function isSequential(string $secret): bool
+    {
+        $s = strtolower($secret);
+        if (strlen($s) < 6) {
+            return false;
+        }
+
+        $runs = [
+            '01234567890123456789',
+            'abcdefghijklmnopqrstuvwxyz',
+            'qwertyuiop',
+            'asdfghjkl',
+            'zxcvbnm',
+        ];
+
+        foreach ($runs as $run) {
+            if (strpos($run, $s) !== false || strpos(strrev($run), $s) !== false) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ── Shaping ─────────────────────────────────────────────────────────────

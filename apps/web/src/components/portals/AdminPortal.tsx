@@ -8,7 +8,7 @@ import { notify, confirmAction } from '@/lib/notify';
 import { BRAND } from '@/lib/theme';
 import { loadWindow, unloadWindow, recorded, tripDuration, toSheetClock } from '@/lib/tally';
 import { checkRoute } from '@/lib/corridor';
-import { findStalledConsignments, summariseStalls, describeSilence } from '@/lib/stalled';
+import { findStalledConsignments, listWagonHolders, summariseStalls, describeSilence } from '@/lib/stalled';
 import {
   StateEngine,
   DEFAULT_ROLE_TAB_PERMISSIONS,
@@ -2289,6 +2289,20 @@ ${invitation.url}`,
    */
   const stalledConsignments = useMemo(() => findStalledConsignments(trips), [trips]);
   const stallSummary = useMemo(() => summariseStalls(stalledConsignments), [stalledConsignments]);
+
+  /*
+   * Every consignment holding wagons, whether or not it is late.
+   *
+   * This answers the question the fleet register actually provokes — "that
+   * wagon is standing in the yard, why does this say IN_TRANSIT?" — which the
+   * exception list above deliberately does not, because a train dispatched an
+   * hour ago is correctly unavailable and correctly not an exception.
+   */
+  const wagonHolders = useMemo(() => listWagonHolders(trips), [trips]);
+  const wagonsHeldTotal = useMemo(
+    () => wagonHolders.reduce((n, r) => n + r.wagonsHeld, 0),
+    [wagonHolders]
+  );
 
   /*
    * Close out a forgotten consignment and release its rake.
@@ -7528,27 +7542,76 @@ ${invitation.url}`,
               honest answer is almost always a consignment nobody closed, and
               until now the page gave no way to find out.
             */}
-            {stallSummary.wagonsHeld > 0 && (
-              <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            {wagonHolders.length > 0 && (
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-3">
                   <div>
-                    <p className="text-xs font-black text-amber-900">
-                      {stallSummary.wagonsHeld} of these wagons are held by {stallSummary.total} consignment(s)
-                      that have gone quiet.
-                    </p>
-                    <p className="text-[11px] text-amber-800 mt-0.5">
-                      A wagon counts as in use while any trip carrying it is still open. If a wagon is
-                      standing in the yard but shown in transit, its trip was never closed.
+                    <h3 className="text-sm font-black text-slate-900">
+                      Why {wagonsHeldTotal} wagon{wagonsHeldTotal === 1 ? ' is' : 's are'} not available
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1 max-w-3xl">
+                      A wagon counts as in use while any consignment carrying it is still open. These are
+                      the consignments holding them right now. A wagon standing in the yard but shown in
+                      transit belongs to one of these, and its trip was never closed.
                     </p>
                   </div>
+                  {stallSummary.total > 0 && (
+                    <span className="bg-rose-100 text-rose-800 text-[10px] font-extrabold px-3 py-1.5 rounded-xl shrink-0">
+                      {stallSummary.total} overdue
+                    </span>
+                  )}
                 </div>
-                <button
-                  onClick={() => setActiveTab('analytics')}
-                  className="bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold px-4 py-2 rounded-xl shrink-0 transition-all"
-                >
-                  Review & Release
-                </button>
+
+                <div className="space-y-2">
+                  {wagonHolders.map((row) => (
+                    <div
+                      key={row.id || row.tripId}
+                      className={`p-3.5 rounded-xl border flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                        row.stalled ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-black text-slate-900">{row.tripId}</span>
+                          <span className="text-xs font-bold text-slate-700 truncate">{row.company}</span>
+                          {row.origin && row.destination && (
+                            <span className="font-mono text-[10px] text-slate-500">
+                              {row.origin} → {row.destination}
+                            </span>
+                          )}
+                          <span
+                            className={`text-[9px] font-extrabold px-2 py-0.5 rounded-lg uppercase tracking-wider ${
+                              row.stalled ? 'bg-rose-200 text-rose-900' : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {row.stalled ? 'Overdue' : 'Running'}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[10px] font-mono text-slate-600">
+                          <span className="flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {row.status} · no update for {describeSilence(row.hoursSilent)}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Train className="w-3 h-3" />
+                            {row.wagonsHeld} wagon{row.wagonsHeld === 1 ? '' : 's'}
+                            {row.wagonIds.length > 0 ? `: ${row.wagonIds.slice(0, 6).join(', ')}` : ''}
+                            {row.wagonIds.length > 6 ? ` +${row.wagonIds.length - 6} more` : ''}
+                          </span>
+                        </div>
+                      </div>
+
+                      {row.stalled && StateEngine.can('ops.loading_update') && (
+                        <button
+                          onClick={() => releaseStalledConsignment(row)}
+                          className="bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold px-3.5 py-2 rounded-xl shrink-0 transition-all"
+                        >
+                          Cancel &amp; Release
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
@@ -7578,6 +7641,14 @@ ${invitation.url}`,
                       <th className="p-3">Payload Capacity</th>
                       <th className="p-3">Track Gauge</th>
                       <th className="p-3">Current Station</th>
+                      {/*
+                        The consignment holding the wagon used to be appended to
+                        the status inside a 9px uppercase badge, which is
+                        present without being readable. It is the first thing
+                        anybody asks when a wagon shows as unavailable, so it
+                        gets a column.
+                      */}
+                      <th className="p-3">Held By</th>
                       <th className="p-3 text-right">Operational Status</th>
                     </tr>
                   </thead>
@@ -7591,8 +7662,20 @@ ${invitation.url}`,
                         <td className="p-3 font-bold text-slate-700">
                           {w.currentStation === 'EWK' ? 'Ewekoro Siding (EWK)' : w.currentStation === 'DGB' ? 'Dugbe Station (DGB)' : w.currentStation === 'MNY' ? 'Moniya Yard (MNY)' : (w.currentStation || 'Ewekoro Siding (EWK)')}
                         </td>
+                        <td className="p-3">
+                          {w.activeTripId ? (
+                            <div className="space-y-0.5">
+                              <div className="font-bold text-slate-900">{w.activeTripId}</div>
+                              {w.activeRoute && (
+                                <div className="text-[10px] text-slate-500">{w.activeRoute}</div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
                         <td className="p-3 text-right">
-                          <span className={`text-[9px] font-extrabold px-2.5 py-1 rounded uppercase ${
+                          <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded uppercase ${
                             w.status === 'AVAILABLE'
                               ? 'bg-emerald-100 text-emerald-800'
                               : w.status === 'RETURNING_EMPTY'
@@ -7601,7 +7684,7 @@ ${invitation.url}`,
                               ? 'bg-purple-100 text-purple-800'
                               : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {w.activeTripId ? `${w.status} (${w.activeTripId})` : w.status}
+                            {w.status}
                           </span>
                         </td>
                       </tr>

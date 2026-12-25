@@ -193,9 +193,25 @@ E2E::phase('Pre-flight');
 $h = E2E::http('GET', '/api/health.php');
 E2E::check('health endpoint answers', $h['status'] === 200 || $h['status'] === 503,
     "got HTTP {$h['status']}");
+
+/*
+ * Read the verdict, not the internals.
+ *
+ * This used to reach into checks.database.schema_ready, which an anonymous
+ * caller is no longer given: that block carries the PHP and database build
+ * numbers and the git commit, and handing those to whoever asks is free
+ * reconnaissance. `schema_ready` is served to everyone, because whether the
+ * tables exist is what a smoke test has to know and tells an attacker
+ * nothing beyond that the site answers at all.
+ *
+ * Deliberately not asserting overall `status`: this harness runs on SQLite
+ * on purpose, so health correctly reports "not ready" for want of MySQL
+ * credentials, and failing on that would be failing on the test rig.
+ */
 E2E::check('schema is ready',
-    ($h['json']['checks']['database']['schema_ready'] ?? false) === true,
-    'migrations have not been applied');
+    ($h['json']['schema_ready'] ?? false) === true,
+    'migrations have not been applied — health says: '
+        . json_encode($h['json']['problems'] ?? $h['json']));
 
 $admin = E2E::login($adminEmail, $adminPass);
 if ($admin === null) {

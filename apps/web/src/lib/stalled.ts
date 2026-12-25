@@ -109,6 +109,10 @@ export interface StalledConsignment {
   lastOfficer: string;
   /** One sentence, plain English, ready to render. */
   reason: string;
+  /** Set by listWagonHolders: this trip is holding wagons right now. */
+  holding?: boolean;
+  /** Set by listWagonHolders: true if it is also past its threshold. */
+  stalled?: boolean;
 }
 
 export interface StallSummary {
@@ -199,6 +203,49 @@ export interface FindOptions {
   now?: number;
   /** Override the table above, e.g. from system settings later. */
   thresholds?: Readonly<Record<string, number>>;
+}
+
+/**
+ * EVERY open consignment holding wagons, stalled or not, worst first.
+ *
+ * Separate from findStalledConsignments on purpose. That one answers "what
+ * has gone wrong"; this answers "why is this wagon not available", which is
+ * a different and more common question — and one the fleet page could not
+ * answer. A wagon dispatched an hour ago is correctly unavailable and
+ * correctly absent from the exception list, so somebody looking at the fleet
+ * register saw IN_TRANSIT with no way to find out which train.
+ *
+ * The trip reference was in fact on the page, inside a nine-pixel uppercase
+ * badge appended to the status. Present and unreadable is not the same as
+ * shown.
+ */
+export function listWagonHolders(
+  trips: any[] | null | undefined,
+  options: FindOptions = {}
+): StalledConsignment[] {
+  const now = options.now ?? Date.now();
+  const thresholds = options.thresholds ?? STALL_HOURS;
+
+  // Reuse the same row builder by asking for a zero threshold on every
+  // status, so one consignment cannot be described two different ways on two
+  // different pages.
+  const everything: Record<string, number> = {};
+  for (const status of ACTIVE_STATUSES) everything[status] = 0;
+
+  return findStalledConsignments(trips, { now, thresholds: everything }).map((row) => {
+    const real = thresholds[row.status];
+    const stalled =
+      row.hoursSilent === null || (typeof real === 'number' && row.hoursSilent >= real);
+
+    return {
+      ...row,
+      thresholdHours: typeof real === 'number' ? real : row.thresholdHours,
+      // A trip inside its window is simply working, not overdue.
+      severity: stalled ? row.severity : ('OVERDUE' as StallSeverity),
+      holding: true,
+      stalled,
+    };
+  });
 }
 
 /**
