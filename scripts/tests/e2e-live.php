@@ -373,14 +373,25 @@ if ($health['code'] === 200) {
     $problems = $health['json']['problems'] ?? [];
     warn('health check is not green', $problems === [] ? msg($health) : $problems);
 }
+/*
+ * The database detail is only served to a signed-in caller now — the block it
+ * lives in carries the PHP and database build numbers and the git commit, and
+ * an anonymous probe has no business with any of it. Stage 0 runs before this
+ * script has an account, so it reports what it is given and says why when
+ * that is only the verdict.
+ */
 $db = $health['json']['checks']['database'] ?? [];
-info(sprintf(
-    'database: %s %s · %d migrations applied · %d pending',
-    (string) ($db['driver'] ?? '?'),
-    (string) ($db['server_version'] ?? '?'),
-    (int) ($db['migrations_applied'] ?? 0),
-    count($db['migrations_pending'] ?? [])
-));
+if ($db !== []) {
+    info(sprintf(
+        'database: %s %s · %d migrations applied · %d pending',
+        (string) ($db['driver'] ?? '?'),
+        (string) ($db['server_version'] ?? '?'),
+        (int) ($db['migrations_applied'] ?? 0),
+        count($db['migrations_pending'] ?? [])
+    ));
+} else {
+    info('database detail withheld from anonymous callers — this is correct');
+}
 
 $setup = req('GET', '/api/setup.php');
 if ($setup['code'] === 403) {

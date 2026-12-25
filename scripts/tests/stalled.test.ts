@@ -19,6 +19,7 @@ import {
   STALL_HOURS,
   ABANDONED_MULTIPLIER,
   findStalledConsignments,
+  listWagonHolders,
   summariseStalls,
   wagonIdsOf,
   describeSilence,
@@ -247,6 +248,93 @@ test('the summary counts each wagon once across consignments', () => {
 
 test('an empty summary is zeroed, not undefined', () => {
   assert.deepEqual(summariseStalls([]), { overdue: 0, abandoned: 0, total: 0, wagonsHeld: 0 });
+});
+
+// ── which consignment is holding a wagon ────────────────────────────────────
+//
+// A different question from "what has gone wrong". The fleet register shows a
+// wagon as IN_TRANSIT and somebody standing in the yard looking at that same
+// wagon needs to know which train claims it — including when the train is
+// perfectly on time and so is absent from the exception list.
+
+test('a consignment well inside its window still counts as holding its wagons', () => {
+  const fresh = trip({ status: 'IN_TRANSIT' }, 1);
+
+  assert.deepEqual(findStalledConsignments([fresh], { now: NOW }), [], 'not an exception');
+
+  const holders = listWagonHolders([fresh], { now: NOW });
+  assert.equal(holders.length, 1, 'but it is certainly holding wagons');
+  assert.equal(holders[0].wagonsHeld, 2);
+  assert.equal(holders[0].stalled, false);
+  assert.equal(holders[0].holding, true);
+});
+
+test('a closed consignment holds nothing', () => {
+  const closed = [trip({ status: 'COMPLETED' }, 1), trip({ status: 'CANCELLED' }, 1)];
+  assert.deepEqual(listWagonHolders(closed, { now: NOW }), []);
+});
+
+test('an overdue consignment appears in both lists, and agrees with itself', () => {
+  const late = trip({ status: 'IN_TRANSIT' }, STALL_HOURS.IN_TRANSIT * 4);
+
+  const exception = findStalledConsignments([late], { now: NOW })[0];
+  const holder = listWagonHolders([late], { now: NOW })[0];
+
+  assert.ok(exception && holder);
+  assert.equal(holder.stalled, true);
+  assert.equal(holder.tripId, exception.tripId);
+  assert.equal(holder.wagonsHeld, exception.wagonsHeld);
+  assert.equal(holder.severity, exception.severity);
+  assert.equal(
+    holder.thresholdHours,
+    exception.thresholdHours,
+    'the two pages must quote the same bar for the same trip'
+  );
+});
+
+test('holders are listed worst first, so the oldest claim is at the top', () => {
+  const rows = listWagonHolders(
+    [
+      trip({ id: 'a', tripId: 'TRIP-A', status: 'IN_TRANSIT' }, 2),
+      trip({ id: 'b', tripId: 'TRIP-B', status: 'IN_TRANSIT' }, 400),
+      trip({ id: 'c', tripId: 'TRIP-C', status: 'IN_TRANSIT' }, 40),
+    ],
+    { now: NOW }
+  );
+
+  assert.deepEqual(rows.map((r) => r.tripId), ['TRIP-B', 'TRIP-C', 'TRIP-A']);
+});
+
+test('every wagon the fleet page withholds is explained by exactly one holder', () => {
+  /*
+   * The guarantee the fleet page depends on: if a wagon is unavailable, some
+   * row on that page says which consignment has it. A wagon counted in use
+   * but absent from every holder row is the original bug all over again --
+   * unavailable, with nothing on screen saying why.
+   */
+  const fleetTrips = [
+    trip({ id: 'a', tripId: 'TRIP-A', status: 'IN_TRANSIT', wagonLogs: [{ wagonId: 'PXG-001' }] }, 1),
+    trip({ id: 'b', tripId: 'TRIP-B', status: 'LOADING', wagonLogs: [{ wagonId: 'PXG-002' }, { wagonId: 'PXG-003' }] }, 300),
+    trip({ id: 'c', tripId: 'TRIP-C', status: 'COMPLETED', wagonLogs: [{ wagonId: 'PXG-004' }] }, 5),
+  ];
+
+  // What getDynamicWagonFleet would withhold: wagons on any non-final trip.
+  const withheld = new Set<string>();
+  for (const t of fleetTrips) {
+    if (t.status === 'COMPLETED' || t.status === 'CANCELLED') continue;
+    for (const log of t.wagonLogs) withheld.add(log.wagonId);
+  }
+
+  const explained = new Set<string>();
+  for (const row of listWagonHolders(fleetTrips, { now: NOW })) {
+    for (const id of row.wagonIds) explained.add(id);
+  }
+
+  assert.deepEqual(
+    [...withheld].sort(),
+    [...explained].sort(),
+    'a wagon is unavailable with nothing on the page accounting for it'
+  );
 });
 
 // ── wording ─────────────────────────────────────────────────────────────────

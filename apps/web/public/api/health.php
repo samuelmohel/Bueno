@@ -384,9 +384,110 @@ http_response_code($ready ? 200 : 503);
 
 $buenoHealthDone = true;
 
-echo json_encode(array(
-    'status'   => $ready ? 'ready' : 'not ready',
-    'checks'   => $checks,
-    'problems' => $problems,
-    'time'     => gmdate('Y-m-d\TH:i:s\Z'),
-), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+/*
+ * Detail goes to whoever is entitled to it, not to whoever asks.
+ *
+ * This endpoint has to stay reachable without a session: it is the uptime
+ * probe, and it is the only thing that can explain a blank 500 when the
+ * application will not start at all — which is precisely when nobody can
+ * sign in to read it.
+ *
+ * But it was answering an anonymous caller with the exact PHP build, the
+ * exact MariaDB build, the git branch and the commit. None of that helps an
+ * uptime probe, and all of it is free reconnaissance: a version pair is
+ * where someone starts when looking for a published exploit to try.
+ *
+ * So: anonymous callers get the verdict and the count. Anyone holding a
+ * valid session gets everything, because by then they could read it from the
+ * application anyway.
+ *
+ * The check is deliberately cheap and completely optional. A failure to load
+ * the auth library, or a database that is down, must not stop this endpoint
+ * answering — that is the one job it cannot fail at.
+ */
+$detailed = false;
+
+/*
+ * Can we even ask who is calling?
+ *
+ * Resolving a session needs a modern PHP to parse the auth library and a
+ * working database to look the token up. Gated on those two specifically
+ * rather than on overall readiness: a deployment can report "not ready" for
+ * reasons that have nothing to do with either — a pending migration, a
+ * legacy file left on disk — and an administrator must still get the full
+ * report in exactly those cases, because those are the ones they are here
+ * to fix.
+ *
+ * Auth::userOrNull() answers null rather than sending a 401, which is what
+ * this needs: an anonymous probe gets the short answer, not an error.
+ */
+$canIdentifyCaller = !empty($checks['php']['sufficient'])
+    && !empty($checks['database']['connected']);
+
+if ($canIdentifyCaller) {
+    try {
+        require_once __DIR__ . '/_lib/auth.php';
+        $viewer   = Auth::userOrNull();
+        $detailed = is_array($viewer) && $viewer !== array();
+    } catch (Throwable $e) {
+        // Never let the identity check be what breaks the health endpoint.
+        $detailed = false;
+    }
+}
+
+if ($detailed) {
+    $payload = array(
+        'status'   => $ready ? 'ready' : 'not ready',
+        'checks'   => $checks,
+        'problems' => $problems,
+        'time'     => gmdate('Y-m-d\TH:i:s\Z'),
+    );
+} else {
+    /*
+     * Anonymous callers get the verdict and what to fix — never `checks`.
+     *
+     * `checks` is where the reconnaissance is: the exact PHP build, the exact
+     * database build, the git branch and commit. An uptime probe needs none
+     * of it and an attacker starts there.
+     *
+     * `problems` is kept, because it is the part somebody setting up a
+     * deployment has to read, and at that moment there is no account to sign
+     * in with. These strings are ours and name our own configuration keys.
+     *
+     * The one exception is the raw driver message, which can carry the DSN,
+     * the host or the database name, so it is dropped here and survives only
+     * for a caller holding a session.
+     *
+     * Note this branch is reached whether or not the deployment is ready. A
+     * site can report "not ready" — legacy files present, a migration
+     * pending — while serving live traffic perfectly well, so being unwell
+     * is not a reason to start handing out version numbers.
+     */
+    $safeProblems = array();
+    foreach ($problems as $problem) {
+        if (strpos($problem, 'Driver said:') === 0) {
+            $safeProblems[] = 'The database refused the connection.';
+            continue;
+        }
+        $safeProblems[] = $problem;
+    }
+
+    /*
+     * One boolean survives from `checks`: has the schema been migrated.
+     *
+     * It is the question a deploy script and a smoke test actually have to
+     * ask before doing anything, and it discloses nothing — knowing the
+     * tables exist helps an attacker no more than knowing the site answers
+     * at all. The version numbers, the commit, the branch and the file
+     * protection audit stay behind the session.
+     */
+    $payload = array(
+        'status'       => $ready ? 'ready' : 'not ready',
+        'schema_ready' => !empty($checks['database']['schema_ready']),
+        'problems'     => $safeProblems,
+        'detail'       => 'Sign in for the full report.',
+        'time'         => gmdate('Y-m-d\TH:i:s\Z'),
+    );
+}
+
+echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);

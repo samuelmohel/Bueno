@@ -339,6 +339,27 @@ check "fetching it by id is answered without disclosure" 200 "$(code_of "$r")"
 check_not_contains "and returns nothing about it" "$OTHERID" "$(body_of "$r")"
 check_not_contains "not even the company name" 'DASCO' "$(body_of "$r")"
 
+# ── The health endpoint tells a stranger nothing useful ─────────────────────
+#
+# It has to answer without a session: it is the uptime probe, and it is what
+# explains a blank 500 when nobody can sign in. But it was handing anyone who
+# asked the exact PHP build, the exact database build, the git branch and the
+# commit — which is where somebody looking for a published exploit starts.
+echo
+r=$(req GET /api/health.php '' '')
+HBODY="$(body_of "$r")"
+check_not_contains "an anonymous health check hides the PHP version"     '"version"' "$HBODY"
+check_not_contains "and the database build"                        '"server_version"' "$HBODY"
+check_not_contains "and the git commit"                                   '"commit"' "$HBODY"
+check_not_contains "and the branch it was built from"                     '"branch"' "$HBODY"
+check_not_contains "and the file protection audit"                   '"protections"' "$HBODY"
+check_contains     "but still reports whether the site is up"             '"status"' "$HBODY"
+
+# An administrator is entitled to all of it: by then they can read the same
+# facts from the application itself, and this is what they fix a deploy with.
+r=$(req GET /api/health.php '' "$ADMIN")
+check_contains "an administrator still gets the full report" '"checks"' "$(body_of "$r")"
+
 echo
 printf 'passed: %d   failed: %d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ] || exit 1

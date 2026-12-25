@@ -95,22 +95,40 @@
   # removed from Chrome and Edge and could itself be abused to selectively
   # disable scripts on a page; Content-Security-Policy below is the replacement.
 
-  # ── Content Security Policy — report-only, for now ────────────────────────
+  # ── Content Security Policy — ENFORCED ────────────────────────────────────
   #
-  # Report-Only so it cannot break the live site: the browser evaluates the
-  # policy and reports what would have been blocked, but blocks nothing. The
-  # allowances below are the ones this application genuinely needs:
+  # This was Report-Only: the browser evaluated the policy, reported what it
+  # would have blocked, and blocked nothing. A policy that blocks nothing
+  # stops nothing, so it was documentation rather than a defence.
   #
-  #   'unsafe-inline' for scripts  — Next.js inlines its hydration bootstrap
-  #   'unsafe-inline' for styles   — inline style attributes throughout the UI
-  #   tile.openstreetmap.org       — map tiles in the GPS and tracking views
-  #   openstreetmap.org (frame)    — the embedded fallback map
+  # It is now enforced. Every external origin the application actually
+  # reaches was audited against the source before the switch:
   #
-  # Fonts and Leaflet's assets are now served from this origin, so no external
-  # font or script host appears here. Once the browser console shows no
-  # violations for a full release cycle, rename this header to
-  # Content-Security-Policy to start enforcing it.
-  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.openstreetmap.org; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+  #   tile.openstreetmap.org    map tiles — img-src
+  #   www.openstreetmap.org     the embedded fallback map — frame-src
+  #   www.google.com            a "directions" LINK the officer may follow.
+  #                             A navigation, not a resource load, so no
+  #                             directive governs it and none is needed.
+  #
+  # Fonts and Leaflet's assets are served from this origin, so no external
+  # font or script host appears at all. Nothing else in src/ fetches off-site.
+  #
+  # What enforcement buys, given 'unsafe-inline' stays: an injected
+  # <script src> to an attacker's host will not load, data cannot be posted
+  # to another origin, the page cannot be framed, <base> cannot be rewritten
+  # to redirect every relative URL, and plugins are refused outright. Those
+  # are the steps that turn a scripting bug into stolen freight records.
+  #
+  # 'unsafe-inline' remains for both scripts and styles because Next.js
+  # inlines its hydration bootstrap and the UI uses inline style attributes
+  # throughout. Removing it needs per-build nonces; the report-only policy
+  # below is the rehearsal for that and blocks nothing today.
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.openstreetmap.org; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'"
+
+  # The next tightening, rehearsing only. When the browser console reports no
+  # violations of this across a full release cycle, the inline allowances can
+  # come out of the enforced policy above.
+  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.openstreetmap.org; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
 </IfModule>
 
 # ── Caching ─────────────────────────────────────────────────────────────────
