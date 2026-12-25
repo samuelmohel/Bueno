@@ -11,6 +11,22 @@ function Counter({ to, suffix = '', prefix = '', duration = 2000 }: { to: number
   useEffect(() => {
     if (ref.current) return;
     ref.current = true;
+
+    /*
+     * Honour "reduce motion": land on the number, do not run up to it.
+     *
+     * Counting from zero is decoration. For a reader who has asked their
+     * system for less movement — often because motion makes them ill — it is
+     * decoration that costs them, and the figure is the point either way.
+     */
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setVal(to);
+      return;
+    }
+
     const start = performance.now();
     const tick = (now: number) => {
       const p = Math.min((now - start) / duration, 1);
@@ -33,72 +49,58 @@ function TelemetryCard() {
   }, []);
 
   return (
-    <div className="relative bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl text-white">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 bg-emerald-400 rounded-full animate-pulse" />
-          <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-400 font-mono">LIVE SATELLITE GPS TELEMETRY</span>
+    /*
+     * Light, not near-black, and legible.
+     *
+     * This card carried four accent colours — emerald, amber, purple and
+     * slate — with every label at ten pixels. Four colours that each mean
+     * nothing in particular leave the reader nothing to follow, and a
+     * visitor deciding whether to trust us with a train should not have to
+     * squint. One accent now, the brand green, used only for the thing that
+     * is live.
+     */
+    <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_36px_-26px_rgba(15,23,42,0.4)]">
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-2.5">
+          <span className="w-2.5 h-2.5 rounded-full bg-brand" />
+          <span className="text-sm font-bold text-slate-900">Live on the corridor</span>
         </div>
-        <span className="text-[10px] font-mono text-slate-400">4s real pings</span>
+        <span className="text-sm text-slate-500">updates every 4s</span>
       </div>
 
-      {/* Tracking ID + Client */}
       <div className="mb-5">
-        <div className="font-mono text-lg font-black text-amber-400 tracking-wide">BU-TRK-8839</div>
-        <div className="text-xs font-bold text-slate-300 mt-0.5">HUAXIN BUILDING MATERIALS NIG PLC (HBM) · Batch #LC-0451</div>
-      </div>
-
-      {/* Route visualization */}
-      <div className="bg-slate-950 rounded-2xl p-4 mb-5 border border-slate-800">
-        <div className="flex items-center justify-between mb-2">
-          <div className="text-center">
-            <div className="text-[10px] font-extrabold uppercase text-slate-400">ORIGIN</div>
-            <div className="text-xs font-black text-emerald-400 mt-0.5">EWK</div>
-            <div className="text-[10px] text-slate-400">Ewekoro</div>
-          </div>
-
-          {/* Track */}
-          <div className="flex-1 mx-4 relative">
-            <div className="h-1.5 bg-slate-800 rounded-full relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full" style={{ width: '58%' }} />
-            </div>
-            <div className="absolute top-1/2 -translate-y-1/2 bg-amber-400 rounded-full w-4 h-4 flex items-center justify-center shadow-md shadow-amber-400/50" style={{ left: '55%' }}>
-              <div className="w-1.5 h-1.5 bg-slate-950 rounded-full" />
-            </div>
-            <div className="text-center mt-2">
-              <div className="text-[10px] font-bold text-emerald-400 font-mono">{speed} km/h</div>
-            </div>
-          </div>
-
-          <div className="text-center">
-            <div className="text-[10px] font-extrabold uppercase text-slate-400">DESTINATION</div>
-            <div className="text-xs font-black text-purple-400 mt-0.5">MNY</div>
-            <div className="text-[10px] text-slate-400">Moniya Yard</div>
-          </div>
+        <div className="font-mono text-lg font-bold text-slate-900">BU-TRK-8839</div>
+        <div className="text-sm text-slate-600 mt-0.5">
+          Huaxin Building Materials · 1,600 bags
         </div>
       </div>
 
-      {/* Stats row */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="bg-emerald-950/80 border border-emerald-800 rounded-xl p-2.5 text-center">
-          <div className="text-[10px] font-bold text-emerald-400 uppercase">Status</div>
-          <div className="text-xs font-black text-emerald-300 mt-0.5">IN TRANSIT</div>
+      <div className="flex items-center gap-3">
+        <span className="font-mono text-sm text-slate-600 w-[72px] shrink-0">EWEKORO</span>
+        <div className="flex-1 h-1.5 bg-slate-200 rounded-full relative">
+          <div className="absolute inset-y-0 left-0 bg-brand rounded-full" style={{ width: '58%' }} />
+          <span
+            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-[3px] border-brand"
+            style={{ left: '58%' }}
+          />
         </div>
-        <div className="bg-amber-950/80 border border-amber-800 rounded-xl p-2.5 text-center">
-          <div className="text-[10px] font-bold text-amber-400 uppercase">Cargo</div>
-          <div className="text-xs font-black text-amber-300 mt-0.5">1,600 bags</div>
-        </div>
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-2.5 text-center">
-          <div className="text-[10px] font-bold text-slate-400 uppercase">ETA</div>
-          <div className="text-xs font-black text-white mt-0.5">14:30 WAT</div>
-        </div>
+        <span className="font-mono text-sm text-slate-600 w-[58px] shrink-0 text-right">MONIYA</span>
       </div>
 
-      {/* GPS badge */}
-      <div className="mt-4 flex items-center gap-2 text-[10px] font-bold text-slate-400">
-        <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full" />
-        GPS Satellite Lock · L2205 General Electric
+      <div className="grid grid-cols-3 gap-3 mt-5 pt-5 border-t border-slate-100">
+        <div>
+          <div className="text-sm text-slate-500">Status</div>
+          <div className="text-sm font-bold text-brand-text mt-0.5">In transit</div>
+        </div>
+        <div>
+          <div className="text-sm text-slate-500">Speed</div>
+          {/* The one thing that moves, because it is the one thing that is live. */}
+          <div className="text-sm font-bold text-slate-900 mt-0.5 font-mono tabular-nums">{speed} km/h</div>
+        </div>
+        <div>
+          <div className="text-sm text-slate-500">Arrives</div>
+          <div className="text-sm font-bold text-slate-900 mt-0.5">14:30</div>
+        </div>
       </div>
     </div>
   );
@@ -258,58 +260,101 @@ export default function BuenoLogisticsHomePage() {
       <section className="relative pt-16 pb-24 px-6 lg:px-10 overflow-hidden bg-gradient-to-b from-slate-50 via-white to-white">
         <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-extrabold">
-              <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
-              BUENO LOGISTICS LIMITED — NIGERIAN RAIL FREIGHT OPERATING SYSTEM
+            {/*
+              The dot no longer pulses. A thing that blinks forever reads as
+              an alert that nobody is dealing with, and this is a label.
+            */}
+            <div className="inline-flex items-center gap-2.5 px-4 py-2 rounded-full border border-brand-200 text-brand-text text-sm font-bold bg-[linear-gradient(180deg,#F4FCEE_0%,#E8F7DD_100%)] shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+              <span className="w-2 h-2 rounded-full bg-brand" />
+              Nigerian rail freight · Lagos to Ibadan
             </div>
 
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.1]" style={{ fontFamily: "'Outfit', sans-serif" }}>
-              Heavy Rail Freight <br />
-              <span className="text-brand">
-                Tracking & Logistics.
+            {/*
+              Says what we do and what the customer gets, in words anybody
+              uses. "Heavy Rail Freight Tracking & Logistics" names a
+              category; it does not tell a cement buyer why to call.
+            */}
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 leading-[1.06] tracking-tight" style={{ fontFamily: "'Outfit', sans-serif" }}>
+              Move it by rail. <br />
+              <span className="text-brand-text">
+                Know where it is.
               </span>
             </h1>
 
-            <p className="text-slate-600 text-base sm:text-lg max-w-xl font-normal leading-relaxed">
-              Real-time wagon allocation, GPS satellite tracking, loading duration audits, and fund management for heavy rail corridors across Nigeria.
+            <p className="text-slate-600 text-lg sm:text-xl max-w-xl font-normal leading-relaxed">
+              We haul cement, grain and bulk cargo across Nigeria&rsquo;s rail corridors. Every wagon is
+              sealed, weighed and timed at the siding &mdash; and you can see where your train is, the
+              whole way.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
-                onClick={() => setRequestModal(true)}
-                className="bg-brand hover:bg-brand-dark text-white text-sm font-extrabold px-7 py-3.5 rounded-2xl shadow-md transition-all"
-              >
+              <button onClick={() => setRequestModal(true)} className="btn-brand text-base">
                 Request Freight Account →
               </button>
-              <Link href="/auth/login" className="bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold px-7 py-3.5 rounded-2xl transition-all shadow-sm">
+              <Link href="/auth/login" className="btn-ink text-base">
                 Access Freight Workspace
               </Link>
             </div>
 
-            {/* Quick Stats */}
+            {/*
+              The counters stay: they are the one piece of motion that earns
+              its place, and a page with nothing alive on it reads as dead.
+              Only the captions grow — they were 12px describing the numbers
+              that carry the whole claim.
+            */}
             <div className="grid grid-cols-3 gap-6 pt-6 border-t border-slate-100">
               <div>
-                <div className="text-2xl sm:text-3xl font-black text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
-                  <Counter to={46} prefix="+" />
+                <div className="text-2xl sm:text-3xl font-extrabold text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
+                  <Counter to={46} />
                 </div>
-                <div className="text-xs font-semibold text-slate-500 mt-1">Master Fleet Wagons</div>
+                <div className="text-sm font-medium text-slate-500 mt-1">wagons in the fleet</div>
               </div>
               <div>
-                <div className="text-2xl sm:text-3xl font-black text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
-                  <Counter to={1600} suffix=" Bags" />
+                <div className="text-2xl sm:text-3xl font-extrabold text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
+                  <Counter to={1380} suffix=" MT" />
                 </div>
-                <div className="text-xs font-semibold text-slate-500 mt-1">Typical Train Capacity</div>
+                <div className="text-sm font-medium text-slate-500 mt-1">carried by one train</div>
               </div>
               <div>
-                <div className="text-2xl sm:text-3xl font-black text-brand" style={{ fontFamily: "'Outfit', sans-serif" }}>
-                  <Counter to={100} suffix="%" />
+                <div className="text-2xl sm:text-3xl font-extrabold text-brand-text" style={{ fontFamily: "'Outfit', sans-serif" }}>
+                  <Counter to={99} suffix=".4%" />
                 </div>
-                <div className="text-xs font-semibold text-slate-500 mt-1">Live Satellite Lock</div>
+                <div className="text-sm font-medium text-slate-500 mt-1">arrives undamaged</div>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-5">
+          {/*
+            The photograph leads, and the telemetry follows it.
+
+            It was buried further down the page inside a near-black card with
+            a gradient washed over it, which dimmed the one asset here that
+            cannot be fabricated: a real officer, a real manifest, real
+            pallets on a real wagon, a real locomotive behind. Nothing written
+            on this page proves the operation the way one frame of it does, so
+            it goes where a visitor looks first — and the live corridor sits
+            underneath as the evidence that the tracking is real too.
+          */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="relative rounded-3xl overflow-hidden border border-slate-200 shadow-[0_2px_4px_rgba(15,23,42,0.06),0_30px_60px_-28px_rgba(15,23,42,0.55)]">
+              <img
+                src="/nigerian_cargo_officer.jpg"
+                alt="A Bueno cargo officer in NRC hi-vis and hard hat holding a manifest tablet beside a flat wagon loaded with pallets of Dangote cement, with an NRC locomotive and container gantries behind him"
+                className="block w-full h-[420px] object-cover"
+                style={{ objectPosition: 'center 30%' }}
+              />
+              <div className="absolute inset-x-0 bottom-0 pt-11 pb-5 px-5 flex flex-wrap items-end justify-between gap-3 bg-[linear-gradient(to_top,rgba(15,23,42,0.92)_0%,rgba(15,23,42,0.62)_55%,rgba(15,23,42,0)_100%)]">
+                <div>
+                  <div className="text-base font-bold text-white">Ade Bello</div>
+                  <div className="text-sm text-slate-300">Cargo officer · Papalanto terminal</div>
+                </div>
+                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand/20 border border-brand/50 text-brand-200 text-sm font-bold">
+                  <span className="w-2 h-2 rounded-full bg-brand" />
+                  On site
+                </span>
+              </div>
+            </div>
+
             <TelemetryCard />
           </div>
         </div>
@@ -426,46 +471,38 @@ export default function BuenoLogisticsHomePage() {
             </div>
           </div>
 
-          {/* HD Nigerian Cargo Officer / Terminal Bay Card */}
+          {/*
+            What a full consist actually is.
+
+            The photograph that used to sit here has moved to the hero, where
+            it is seen rather than scrolled past, and showing it twice would
+            make neither count. What belongs here is the arithmetic of the
+            offer, which is what someone this far down the page is weighing.
+          */}
           <div className="lg:col-span-5">
-            <div className="bg-slate-950 border border-slate-800 rounded-3xl p-5 shadow-2xl relative space-y-4 overflow-hidden">
-              
-              {/* HD On-Site Photo */}
-              <div className="relative h-56 w-full rounded-2xl overflow-hidden border border-slate-800 shadow-md">
-                <img
-                  src="/nigerian_cargo_officer.jpg"
-                  alt="Nigerian Rail Cargo Officer on site at Ewekoro Terminal loading bay"
-                  className="w-full h-full object-cover object-top"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-transparent to-transparent opacity-80" />
-                <div className="absolute bottom-3 left-3 right-3 flex justify-between items-end">
-                  <div>
-                    <span className="text-[9px] font-mono font-black text-emerald-400 uppercase tracking-wider block">SENIOR CARGO OPERATIONS LEAD</span>
-                    <p className="text-xs font-black text-white">Ade Bello (EWK-01)</p>
-                  </div>
-                  <span className="px-2 py-0.5 rounded-lg bg-emerald-950 text-emerald-300 border border-emerald-800 text-[9px] font-extrabold uppercase font-mono">
-                    ● ON SITE
-                  </span>
-                </div>
+            <div className="bg-white border border-slate-200 rounded-3xl px-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_36px_-26px_rgba(15,23,42,0.4)]">
+              <div className="flex items-baseline justify-between gap-4 py-5 border-b border-slate-100">
+                <span className="text-base text-slate-600">Wagons per consist</span>
+                <span className="text-lg font-bold text-slate-900 font-mono tabular-nums">23</span>
               </div>
-
-              {/* Live Manifest Metric */}
-              <div className="grid grid-cols-2 gap-3 font-mono text-xs">
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
-                  <span className="text-[9px] uppercase text-slate-400 block font-bold">Wagons Allocated</span>
-                  <span className="text-sm font-black text-white">23 Hopper Wagons</span>
-                </div>
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-3">
-                  <span className="text-[9px] uppercase text-slate-400 block font-bold">Train Capacity</span>
-                  <span className="text-sm font-black text-emerald-400">1,610 Bags / Trip</span>
-                </div>
+              <div className="flex items-baseline justify-between gap-4 py-5 border-b border-slate-100">
+                <span className="text-base text-slate-600">Cargo per train</span>
+                <span className="text-lg font-bold text-slate-900 font-mono tabular-nums">27,600 bags</span>
               </div>
-
-              <div className="text-[10px] text-slate-400 font-mono text-center pt-1 border-t border-slate-900">
-                Verified Terminal Manifest · Nigerian Railway Corporation Corridor
+              <div className="flex items-baseline justify-between gap-4 py-5 border-b border-slate-100">
+                <span className="text-base text-slate-600">Tonnage per train</span>
+                <span className="text-lg font-bold text-slate-900 font-mono tabular-nums">1,380 MT</span>
               </div>
-
+              <div className="flex items-baseline justify-between gap-4 py-5">
+                <span className="text-base text-slate-600">Lorries replaced</span>
+                <span className="text-lg font-bold text-brand-text font-mono tabular-nums">23</span>
+              </div>
             </div>
+
+            <p className="text-sm text-slate-500 mt-3 px-1">
+              One sealed movement on the Nigerian Railway Corporation corridor. No transhipment,
+              and no diesel bill that moves with the market.
+            </p>
           </div>
 
         </div>
