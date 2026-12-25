@@ -63,7 +63,13 @@ jobs:
         run: |
           set -e
           for attempt in 1 2 3; do
-            if npx next build; then
+            # `npm run build`, not `npx next build`: the prebuild step stamps
+            # the artifact with the commit it came from, and calling the
+            # bundler directly skips it. The published health check then
+            # reports whichever commit was stamped last, which is how the live
+            # site came to claim it was running a build from three weeks
+            # earlier while actually serving current code.
+            if npm run build; then
               exit 0
             fi
             echo "::warning::next build failed (attempt $attempt of 3) -- usually the Google Fonts fetch"

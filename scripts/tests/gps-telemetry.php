@@ -147,12 +147,21 @@ check('an unauthenticated read is refused', $anonRead['status'] === 401, "got {$
 
 echo PHP_EOL . "\033[1;36m── Reporting live\033[0m" . PHP_EOL;
 
+/*
+ * Captured once, at send time, and compared against later.
+ *
+ * Recomputing ago(600) at the assertion made the test depend on the request
+ * and the comparison landing inside the same second -- which they did not,
+ * so it failed on its own clock rather than on anything the server did.
+ */
+$firstFixAt = ago(600);
+
 $one = http('POST', '/api/gps.php', [
     'tripId'     => $tripId,
     'lat'        => 6.9000,
     'lng'        => 3.2200,
     'speed'      => 42,
-    'recordedAt' => ago(600),
+    'recordedAt' => $firstFixAt,
 ], $admin);
 check('a single fix is accepted', in_array($one['status'], [200, 201], true), $one['raw']);
 check('and reports one row written', ($one['json']['written'] ?? 0) === 1, $one['raw']);
@@ -174,14 +183,16 @@ echo PHP_EOL . "\033[1;36m── A handset that was out of coverage\033[0m" . PH
  * the trail back in the order the train travelled, not the order the client
  * happened to queue them.
  */
-$backlog = [];
+$backlog    = [];
+$backlogAt  = [];
 foreach ([120, 240, 360, 480, 540] as $i => $secs) {
+    $backlogAt[$secs] = ago($secs);
     $backlog[] = [
         'tripId'     => $tripId,
         'lat'        => 7.0 + ($i * 0.05),
         'lng'        => 3.3 + ($i * 0.05),
         'speed'      => 50 + $i,
-        'recordedAt' => ago($secs),
+        'recordedAt' => $backlogAt[$secs],
     ];
 }
 
@@ -229,14 +240,14 @@ check(
 
 check(
     'the oldest fix is the one taken first, not the one sent first',
-    ($times[0] ?? '') === ago(600),
-    ($times[0] ?? 'nothing') . ' vs ' . ago(600)
+    ($times[0] ?? '') === $firstFixAt,
+    ($times[0] ?? 'nothing') . ' vs ' . $firstFixAt
 );
 
 $latest = $trail['json']['latest'] ?? [];
 check(
     'the latest position is the most recent measurement',
-    (string) ($latest['recordedAt'] ?? '') === ago(120),
+    (string) ($latest['recordedAt'] ?? '') === $backlogAt[120],
     (string) ($latest['recordedAt'] ?? 'nothing')
 );
 
