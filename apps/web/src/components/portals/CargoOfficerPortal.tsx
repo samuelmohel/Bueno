@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { StateEngine, SEED_WAGONS, OFFICIAL_PXG_CODES } from '@/lib/services/StateEngine';
 import { applyClock, durationBetween, toClock, toSheetDate } from '@/lib/tally';
 import { STATION_COORDS } from '@/components/LiveGpsMap';
-import { notify } from '@/lib/notify';
+import { notify, confirmAction } from '@/lib/notify';
 import {
   Train,
   Search,
@@ -432,19 +432,18 @@ export function CargoOfficerPortal({ user, onSignOut }: { user: any; onSignOut: 
       const notifPayload = {
         id: `ntf_${Date.now()}`,
         title: `Trip Initiated: ${newTrip.tripId}`,
-        message: `Locomotive ${newTrip.locomotiveId} assigned for ${newTrip.company}. Wagon loading initiated.`,
+        // `message` and `createdAt` are not columns. The server validator
+        // accepts body/time and silently dropped the other two, so even a
+        // notification that had reached the table would have arrived with no
+        // text in it at all.
+        body: `Locomotive ${newTrip.locomotiveId} assigned for ${newTrip.company}. Wagon loading initiated.`,
         targetId: newTrip.id,
         targetTab: 'trips',
-        read: false,
-        createdAt: formattedCreated,
+        time: formattedCreated,
       };
       const existing = JSON.parse(localStorage.getItem('bueno_notifications') || '[]');
       localStorage.setItem('bueno_notifications', JSON.stringify([notifPayload, ...existing]));
-      fetch('/api/notifications.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(notifPayload),
-      }).catch(() => {});
+      void StateEngine.raiseNotification(notifPayload);
     } catch {}
 
     setCreateDeal(null);
@@ -1828,6 +1827,44 @@ function TripWagonView({
       return;
     }
 
+    /*
+     * A train with nobody named on it will not be tracked.
+     *
+     * Position reporting is done from the escort officer's handset, so an
+     * unassigned escort means no trail for the whole run and nobody to
+     * telephone when the control room wants to know where the freight is.
+     * It is also the point at which this is cheap to fix: the officer is
+     * standing at the siding looking at the train.
+     *
+     * A warning rather than a block. A train that must leave, leaves — but
+     * it leaves with somebody having said so deliberately.
+     */
+    const escortName = String(trip.escortOfficerName || '').trim();
+    const escortPhone = String(trip.escortPhone || '').trim();
+
+    if (escortName === '' || escortPhone === '') {
+      const missing =
+        escortName === '' && escortPhone === ''
+          ? 'no escort officer and no contact number'
+          : escortName === ''
+          ? 'no escort officer named'
+          : 'no contact number for the escort officer';
+
+      const proceed = await confirmAction({
+        title: 'Dispatch this train with no one tracking it?',
+        body:
+          `This consignment has ${missing}.\n\n` +
+          'Positions are reported from the escort officer\'s phone, so this ' +
+          'train will run the whole corridor with no trail, and the control ' +
+          'room will have nobody to call to locate the freight.\n\n' +
+          'Assign the escort on the consignment first if you can.',
+        confirmLabel: 'Dispatch anyway',
+        cancelLabel: 'Go back and assign',
+        destructive: true,
+      });
+      if (!proceed) return;
+    }
+
     const now = new Date();
     const departedAtIso = now.toISOString();
     const departureTimeStr = `${toSheetDate(departedAtIso)}, ${toClock(departedAtIso)}`;
@@ -1875,23 +1912,21 @@ function TripWagonView({
     const notifPayload = {
       id: `ntf_${Date.now()}`,
       title: 'Train Departed Origin Station',
-      message: `Locomotive ${trip.locomotiveId} with ${loadedCount} wagons (${totalQtyLoadedSoFar.toLocaleString()} ${unitShort}) departed ${sName(
+      body: `Locomotive ${trip.locomotiveId} with ${loadedCount} wagons (${totalQtyLoadedSoFar.toLocaleString()} ${unitShort}) departed ${sName(
         trip.origin
       )} heading to ${sName(trip.destination)}.`,
       targetId: trip.id,
       targetTab: 'in_transit',
-      read: false,
-      createdAt: departureTimeStr,
+      time: departureTimeStr,
     };
 
     try {
       const existingNotifs = JSON.parse(localStorage.getItem('bueno_notifications') || '[]');
       localStorage.setItem('bueno_notifications', JSON.stringify([notifPayload, ...existingNotifs]));
-      fetch('/api/notifications.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(notifPayload),
-      });
+      // Dispatch is the event operations most needs to see, and it was the
+      // one most reliably lost: posted unauthenticated, unwrapped, to a
+      // handler that requires both.
+      void StateEngine.raiseNotification(notifPayload);
     } catch {}
 
     const updatedTrips = trips.map((t: any) =>
@@ -2736,20 +2771,17 @@ function TripUnloadWagonView({
       const insuranceNotif = {
         id: `ntf_ins_${Date.now()}`,
         title: `Wagon Discrepancy & Insurance Alert — ${stoppingUnloadWagon.wagonId}`,
-        message: `Discrepancy logged for Wagon ${stoppingUnloadWagon.wagonId} on Trip ${trip.tripId}: ${unloadForm.damageQty} damaged, ${unloadForm.burstBags} burst bags. Notes: "${unloadForm.complaintNotes}"`,
+        body: `Discrepancy logged for Wagon ${stoppingUnloadWagon.wagonId} on Trip ${trip.tripId}: ${unloadForm.damageQty} damaged, ${unloadForm.burstBags} burst bags. Notes: "${unloadForm.complaintNotes}"`,
         targetId: trip.id,
         targetTab: 'trips',
-        read: false,
-        createdAt: `${formattedDate}, ${formattedTime}`,
+        time: `${formattedDate}, ${formattedTime}`,
       };
       try {
         const existingNotifs = JSON.parse(localStorage.getItem('bueno_notifications') || '[]');
         localStorage.setItem('bueno_notifications', JSON.stringify([insuranceNotif, ...existingNotifs]));
-        fetch('/api/notifications.php', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(insuranceNotif),
-        });
+        // An insurance flag that reaches only the officer's own phone is of
+        // no use to anybody: this is the record a claim is later built on.
+        void StateEngine.raiseNotification(insuranceNotif);
       } catch {}
     }
 

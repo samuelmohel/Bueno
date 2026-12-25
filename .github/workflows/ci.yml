@@ -44,8 +44,33 @@ jobs:
         run: npx tsc --noEmit -p apps/web/tsconfig.json
 
       - name: Build static export
-        run: npx next build
         working-directory: apps/web
+        # Retried, because this step reaches the public internet and nothing
+        # else in CI does.
+        #
+        # next/font/google downloads Inter, Outfit and JetBrains Mono from
+        # Google at build time. When that fetch fails the loader dies with
+        # "Cannot read properties of null (reading '1')" and the whole build
+        # fails -- on a change that touched no fonts, no styling and often no
+        # TypeScript at all. It has failed this way on several unrelated pull
+        # requests while both PHP jobs passed.
+        #
+        # This is a workaround and should be read as one. The cure is to stop
+        # fetching fonts over the network during a build: vendor the three
+        # .woff2 files into the repository and load them with next/font/local,
+        # which also removes the same dependency from a cPanel deploy, where a
+        # failed build is considerably more expensive than a red tick.
+        run: |
+          set -e
+          for attempt in 1 2 3; do
+            if npx next build; then
+              exit 0
+            fi
+            echo "::warning::next build failed (attempt $attempt of 3) -- usually the Google Fonts fetch"
+            sleep $((attempt * 15))
+          done
+          echo "::error::next build failed three times; this is not the usual flake"
+          exit 1
 
       - name: Deploy artifact contains the API
         # The cPanel deploy copies apps/web/out wholesale. If the PHP layer or
