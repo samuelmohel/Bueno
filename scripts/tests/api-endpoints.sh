@@ -339,6 +339,33 @@ check "fetching it by id is answered without disclosure" 200 "$(code_of "$r")"
 check_not_contains "and returns nothing about it" "$OTHERID" "$(body_of "$r")"
 check_not_contains "not even the company name" 'DASCO' "$(body_of "$r")"
 
+# ── The audit record can actually be read ───────────────────────────────────
+#
+# Every privileged action has been written to bueno_audit_log since migration
+# 002, and nothing could read it back. system.audit_view existed in the
+# permissions matrix and granted nothing, so the matrix promised an assurance
+# the software could not keep — worse than having no log, because a log
+# nobody can produce answers no question.
+echo
+r=$(req GET /api/audit.php '' '')
+check "the audit record is not public" 401 "$(code_of "$r")"
+
+r=$(req GET /api/audit.php '' "$CUST")
+check "a consignee cannot read it" 403 "$(code_of "$r")"
+
+r=$(req GET /api/audit.php '' "$ADMIN")
+check "an administrator can read it" 200 "$(code_of "$r")"
+check_contains "and it holds entries" '"entries"' "$(body_of "$r")"
+
+# It is evidence, so nothing may write to it by request.
+r=$(req POST /api/audit.php '{"action":"delete","id":"anything"}' "$ADMIN")
+check "nothing can be written to it, even by an administrator" 405 "$(code_of "$r")"
+
+# Reading the record that reveals every other action must itself be recorded,
+# or it is the one action that leaves no trace.
+r=$(req GET "/api/audit.php?action=audit.viewed" '' "$ADMIN")
+check_contains "reading the audit log is itself audited" 'audit.viewed' "$(body_of "$r")"
+
 # ── The health endpoint tells a stranger nothing useful ─────────────────────
 #
 # It has to answer without a session: it is the uptime probe, and it is what
