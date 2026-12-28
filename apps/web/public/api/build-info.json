@@ -1,7 +1,7 @@
 {
-  "commit": "771550e",
-  "branch": "chore/audit-readable-and-build-stamp",
+  "commit": "7728424",
+  "branch": "feat/landing-finish-the-page",
   "subject": "feat(landing): finish the page, not just the hero",
-  "builtAt": "2026-12-28T08:19:08.240Z",
-  "dirty": true
+  "builtAt": "2026-12-28T08:21:40.178Z",
+  "dirty": false
 }
