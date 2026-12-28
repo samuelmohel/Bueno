@@ -1,7 +1,7 @@
 {
-  "commit": "0a3edc2",
+  "commit": "ebe9015",
   "branch": "feat/landing-finish-the-page",
-  "subject": "fix(portals): say what broke instead of showing a number",
-  "builtAt": "2026-12-28T10:16:04.249Z",
-  "dirty": false
+  "subject": "chore: restamp the deploy artifact",
+  "builtAt": "2026-12-28T14:53:51.164Z",
+  "dirty": true
 }
