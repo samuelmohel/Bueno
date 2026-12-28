@@ -1,7 +1,7 @@
 {
-  "commit": "3a61f0c",
+  "commit": "05fd404",
   "branch": "feat/real-corridor-pulse",
-  "subject": "chore: stamp the deploy artifact with the commit that built it",
-  "builtAt": "2026-12-28T15:23:29.221Z",
-  "dirty": true
+  "subject": "style(landing): close the page on green rather than on nothing",
+  "builtAt": "2026-12-28T15:28:04.891Z",
+  "dirty": false
 }
