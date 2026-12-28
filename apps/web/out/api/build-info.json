@@ -1,7 +1,7 @@
 {
-  "commit": "ddb0a90",
+  "commit": "771550e",
   "branch": "chore/audit-readable-and-build-stamp",
-  "subject": "feat(security): make the audit record readable, and stop the build lying",
-  "builtAt": "2026-12-25T16:41:13.338Z",
+  "subject": "feat(landing): finish the page, not just the hero",
+  "builtAt": "2026-12-28T08:19:08.240Z",
   "dirty": true
 }
