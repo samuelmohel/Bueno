@@ -195,3 +195,34 @@
 .btn-ink:hover {
   background: linear-gradient(180deg, #2C3C58 0%, #1E293B 100%);
 }
+
+/* ── Client marquee ───────────────────────────────────────────────────────
+ *
+ * The strip renders the client list twice, end to end, inside one track. The
+ * track slides left by exactly half its own width and then snaps back, so the
+ * second copy is sitting where the first one started and the loop is
+ * invisible. Translating by a percentage rather than a pixel count is what
+ * keeps that true when the names are different lengths, and when they are
+ * eventually replaced by logo images of their own sizes.
+ *
+ * Paused on hover by the markup, so a name can be read rather than chased.
+ * `prefers-reduced-motion` stops it outright: the same section also drops to
+ * a centred wrap at that point, so nothing is hidden by standing still.
+ */
+@keyframes bueno-marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+.animate-marquee {
+  animation: bueno-marquee 38s linear infinite;
+  /* Promoted to its own layer, so a continuously animating strip does not
+     force the rest of the page to repaint with it. */
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+}

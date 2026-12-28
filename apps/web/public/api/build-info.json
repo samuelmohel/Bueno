@@ -1,7 +1,14 @@
 {
+<<<<<<< HEAD
   "commit": "419280a",
   "branch": "feat/landing-finish-the-page",
   "subject": "chore: stamp the deploy artifact with the commit that built it",
   "builtAt": "2026-12-28T10:11:23.845Z",
+=======
+  "commit": "ebe9015",
+  "branch": "feat/landing-finish-the-page",
+  "subject": "chore: restamp the deploy artifact",
+  "builtAt": "2026-12-28T14:53:51.164Z",
+>>>>>>> f6deba7 (feat(landing): make the live strip real, and bring the colour back)
   "dirty": true
 }
