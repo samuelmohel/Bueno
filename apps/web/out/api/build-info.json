@@ -1,7 +1,7 @@
 {
-  "commit": "419280a",
+  "commit": "0a3edc2",
   "branch": "feat/landing-finish-the-page",
-  "subject": "chore: stamp the deploy artifact with the commit that built it",
-  "builtAt": "2026-12-28T10:11:23.845Z",
-  "dirty": true
+  "subject": "fix(portals): say what broke instead of showing a number",
+  "builtAt": "2026-12-28T10:16:04.249Z",
+  "dirty": false
 }
