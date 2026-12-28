@@ -1,7 +1,7 @@
 {
-  "commit": "1053a0d",
+  "commit": "999da66",
   "branch": "fix/tracking-page-branding",
-  "subject": "Merge pull request #16 from samuelmohel/style/faint-green-bands",
-  "builtAt": "2026-12-28T15:46:02.199Z",
-  "dirty": true
+  "subject": "fix(web): put our own name on the pages a customer actually lands on",
+  "builtAt": "2026-12-28T15:47:30.599Z",
+  "dirty": false
 }
