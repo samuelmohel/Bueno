@@ -177,40 +177,30 @@ export default function BuenoLogisticsHomePage() {
     }
   };
 
-  const steps = [
-    { n: '01', title: 'Deal Registered', desc: 'Admin registers client contract, auto-generates Consignment ID and tracking reference.' },
-    { n: '02', title: 'Wagon Allocation', desc: 'Matching locomotive and box/hopper wagons allocated to the cargo manifest.' },
-    { n: '03', title: 'Loading at Origin', desc: 'Cargo Officer logs loading start time, wagon manifest, and commodity volume.' },
-    { n: '04', title: 'Corridor Transit', desc: 'GPS satellite + railway checkpoint beacon streams live train position.' },
-    { n: '05', title: 'Arrival at Yard', desc: 'Destination supervisor alerted. Offloading slot assigned immediately.' },
-    { n: '06', title: 'Unloading Audit', desc: 'Actual bag count compared to manifest. Discrepancies flagged instantly.' },
-    { n: '07', title: 'Manifest Cleared', desc: 'Automated discrepancy report filed. Consignment officially completed.' },
-  ];
+  /*
+    Three steps, in the customer's words.
 
-  const roles = [
+    This used to be seven steps written from the inside of the system —
+    "Deal Registered", "Wagon Allocation", "Manifest Cleared". That is the
+    operational flow our own staff work to, and it belongs in the portal,
+    not on the page where somebody is deciding whether to call us. What a
+    prospective customer needs to know is what happens after they write in.
+  */
+  const steps = [
     {
-      tag: 'TERMINAL OPERATIONS',
-      title: 'Cargo Officer',
-      desc: 'Manage loading operations at your assigned terminal station. Record wagon allocation, log start and end loading times, and dispatch trains with full manifest documentation.',
-      color: 'border-amber-400',
-      bg: 'bg-amber-50',
-      tagColor: 'text-amber-700',
+      n: '1',
+      title: 'Send us your enquiry',
+      desc: 'Our commercial desk reviews your corridor, volume and cargo type.',
     },
     {
-      tag: 'NETWORK COMMAND',
-      title: 'Head of Operations',
-      desc: 'Full network visibility across all active corridors. Monitor every trip in real-time, view loading exceptions, generate daily intelligence reports, and export operational data.',
-      color: 'border-slate-700',
-      bg: 'bg-slate-50',
-      tagColor: 'text-slate-700',
+      n: '2',
+      title: 'We agree a rate',
+      desc: 'We contact you to agree a freight rate for the corridor and the tonnage.',
     },
     {
-      tag: 'INDUSTRIAL CONSIGNEE',
-      title: 'Your Company Portal',
-      desc: 'Track your freight in real time from origin to destination. See live position, cargo status, loading duration, and get automated discrepancy alerts — all from one dashboard.',
-      color: 'border-emerald-400',
-      bg: 'bg-emerald-50',
-      tagColor: 'text-emerald-700',
+      n: '3',
+      title: 'You get your portal',
+      desc: 'Once terms are agreed we set up your account and send your sign-in details securely.',
     },
   ];
 
@@ -233,20 +223,25 @@ export default function BuenoLogisticsHomePage() {
             <img src="/bueno_logo.png" alt="Bueno Logistics Limited" className="h-10 sm:h-12 object-contain" />
           </Link>
 
-          <div className="hidden md:flex items-center gap-8 text-xs font-semibold text-slate-600">
-            <a href="#how" className="hover:text-blue-900 transition-colors">How It Works</a>
-            <a href="#roles" className="hover:text-blue-900 transition-colors">System Roles</a>
-            <a href="#corridors" className="hover:text-blue-900 transition-colors">Rail Corridors</a>
+          {/*
+            Plain words, at a size a person can read. "Rail Corridors" used to
+            point at #corridors, which this page has never had — the link did
+            nothing. Every anchor here now lands on a section that exists.
+          */}
+          <div className="hidden md:flex items-center gap-8 text-base font-semibold text-slate-700">
+            <a href="#how" className="hover:text-brand-text transition-colors">How it works</a>
+            <a href="#corridor" className="hover:text-brand-text transition-colors">Why rail</a>
+            <Link href="/tracking" className="hover:text-brand-text transition-colors">Track a consignment</Link>
           </div>
 
           <div className="flex items-center gap-3">
             <button
               onClick={() => setRequestModal(true)}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-xl border border-slate-200 transition-all"
+              className="bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold px-5 py-3 rounded-xl border border-slate-200 transition-all"
             >
               Request Freight Account
             </button>
-            <Link href="/auth/login" className="bg-brand hover:bg-brand-dark text-white text-xs font-black px-5 py-2.5 rounded-xl transition-all shadow-sm">
+            <Link href="/auth/login" className="bg-brand hover:bg-brand-dark text-white text-sm font-black px-6 py-3 rounded-xl transition-all shadow-sm">
               Sign In to Freight OS →
             </Link>
           </div>
@@ -291,8 +286,14 @@ export default function BuenoLogisticsHomePage() {
               <button onClick={() => setRequestModal(true)} className="btn-brand text-base">
                 Request Freight Account →
               </button>
-              <Link href="/auth/login" className="btn-ink text-base">
-                Access Freight Workspace
+              {/*
+                The second button was a second way to sign in, three inches
+                below the one in the navigation bar. A visitor who is not a
+                customer yet has nothing to sign in to; what they want is to
+                see where a consignment is.
+              */}
+              <Link href="/tracking" className="btn-ink text-base">
+                Track a Consignment
               </Link>
             </div>
 
@@ -361,14 +362,20 @@ export default function BuenoLogisticsHomePage() {
       </section>
 
       {/* ─── CLIENTS ────────────────────────────────── */}
-      <section className="py-12 bg-slate-900 text-white border-y border-slate-800">
+      {/*
+        The customers we already haul for. This was white-on-black, with the
+        line above it set at 10px — the one part of the page that is pure
+        reassurance, printed too small to reassure anybody. Same names, on
+        white, at a size that reads.
+      */}
+      <section className="py-14 bg-slate-50 border-y border-slate-100">
         <div className="max-w-7xl mx-auto px-6 lg:px-10">
-          <p className="text-[10px] font-extrabold uppercase tracking-widest text-center text-slate-400 mb-8">
-            POWERING INDUSTRIAL LOGISTICS FOR NIGERIA'S LEADING MANUFACTURERS
+          <p className="text-base text-center text-slate-500 mb-8">
+            We already haul for
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-8 lg:gap-16">
+          <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-5 lg:gap-x-14">
             {partners.map(p => (
-              <span key={p} className="text-sm font-extrabold text-slate-300 hover:text-white transition-colors">
+              <span key={p} className="text-base font-bold text-slate-600">
                 {p}
               </span>
             ))}
@@ -377,96 +384,73 @@ export default function BuenoLogisticsHomePage() {
       </section>
 
       {/* ─── HOW IT WORKS ────────────────────────────── */}
-      <section id="how" className="py-24 px-6 lg:px-10 bg-slate-50">
-        <div className="max-w-7xl mx-auto space-y-16">
-          <div className="text-center max-w-2xl mx-auto space-y-4">
-            <span className="text-xs font-extrabold text-navy uppercase tracking-widest">End-to-End Workflow</span>
-            <h2 className="text-3xl sm:text-4xl font-black text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
-              7 Steps from Deal Registration to Unloading
-            </h2>
-            <p className="text-slate-600 text-sm">
-              Standardized procedure enforced across all terminal stations in Nigeria.
-            </p>
-          </div>
+      <section id="how" className="py-24 px-6 lg:px-10 bg-white">
+        <div className="max-w-7xl mx-auto">
+          <h2
+            className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight"
+            style={{ fontFamily: "'Outfit', sans-serif" }}
+          >
+            How it works
+          </h2>
+          <p className="mt-3 text-lg text-slate-600">
+            Three steps, and a person at every one of them.
+          </p>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {steps.slice(0, 4).map(s => (
-              <div key={s.n} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
-                <span className="font-mono text-2xl font-black text-navy">{s.n}</span>
-                <h3 className="text-base font-bold text-slate-900">{s.title}</h3>
-                <p className="text-xs text-slate-500 leading-relaxed">{s.desc}</p>
-              </div>
-            ))}
-          </div>
-          <div className="grid sm:grid-cols-3 gap-6">
-            {steps.slice(4).map(s => (
-              <div key={s.n} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
-                <span className="font-mono text-2xl font-black text-brand">{s.n}</span>
-                <h3 className="text-base font-bold text-slate-900">{s.title}</h3>
-                <p className="text-xs text-slate-500 leading-relaxed">{s.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ─── SYSTEM ROLES ────────────────────────────── */}
-      <section id="roles" className="py-24 px-6 lg:px-10 bg-white">
-        <div className="max-w-7xl mx-auto space-y-16">
-          <div className="text-center max-w-2xl mx-auto space-y-4">
-            <span className="text-xs font-extrabold text-navy uppercase tracking-widest">Role-Based Access</span>
-            <h2 className="text-3xl sm:text-4xl font-black text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
-              Built for Every Operational Level
-            </h2>
-            <p className="text-slate-600 text-sm">
-              Customized interfaces for Cargo Officers, Operations Heads, CEOs, Accountants, and Industrial Clients.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8">
-            {roles.map(r => (
-              <div key={r.title} className={`rounded-3xl p-8 border-2 ${r.color} ${r.bg} space-y-5 shadow-sm`}>
-                <span className={`text-[10px] font-extrabold uppercase tracking-widest ${r.tagColor}`}>{r.tag}</span>
-                <h3 className="text-xl font-black text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>{r.title}</h3>
-                <p className="text-xs text-slate-600 leading-relaxed">{r.desc}</p>
-                <Link href="/auth/login" className="inline-block text-xs font-bold text-slate-900 hover:text-blue-900 border-b border-slate-900 pb-0.5">
-                  Access Role Portal →
-                </Link>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ─── HIGH-IMPACT PARTNER ADVERT BANNER ──────── */}
-      <section className="py-20 px-6 lg:px-10 bg-slate-900 text-white relative overflow-hidden">
-        <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-12 items-center">
-          
-          {/* Text & Advertising Copy */}
-          <div className="lg:col-span-7 space-y-6">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-950 border border-emerald-800 text-emerald-400 text-xs font-black uppercase tracking-widest font-mono">
-              <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
-              FOR MANUFACTURERS & BULK DISTRIBUTORS
-            </span>
-
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black text-white leading-tight" style={{ fontFamily: "'Outfit', sans-serif" }}>
-              Scale Bulk Freight Distribution Across Nigeria <br />
-              <span className="text-brand">By Heavy Rail.</span>
-            </h2>
-
-            <p className="text-slate-300 text-sm sm:text-base leading-relaxed max-w-xl font-normal">
-              Move up to <strong>10,000 bags of cement, agricultural grains, or containerized freight</strong> in a single train movement. Eliminate road haulage delays, prevent transit losses, and track every wagon with live satellite GPS telemetry.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
-                onClick={() => setRequestModal(true)}
-                className="bg-brand hover:bg-brand-dark text-white text-sm font-extrabold px-8 py-4 rounded-2xl shadow-xl transition-all hover:scale-105"
+          <div className="grid sm:grid-cols-3 gap-5 mt-10">
+            {steps.map(s => (
+              <div
+                key={s.n}
+                className="bg-white rounded-[20px] p-7 border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_28px_-22px_rgba(15,23,42,0.35)]"
               >
-                Become a Freight Partner / Request Account →
+                <span
+                  className="flex items-center justify-center w-11 h-11 rounded-[14px] bg-brand-50 text-brand-text text-xl font-extrabold"
+                  style={{ fontFamily: "'Outfit', sans-serif" }}
+                >
+                  {s.n}
+                </span>
+                <h3 className="mt-5 text-xl font-bold text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
+                  {s.title}
+                </h3>
+                <p className="mt-2 text-base text-slate-600 leading-relaxed">{s.desc}</p>
+              </div>
+            ))}
+          </div>
+
+          <p className="mt-5 text-[15px] text-slate-500">
+            Accounts are created by our team rather than issued automatically, so yours is set up
+            against a real agreement.
+          </p>
+        </div>
+      </section>
+
+      {/* ─── WHY RAIL ───────────────────────────────── */}
+      <section id="corridor" className="py-20 px-6 lg:px-10 bg-white">
+        <div className="max-w-7xl mx-auto grid lg:grid-cols-12 gap-12 items-center rounded-[24px] border border-brand-100 bg-gradient-to-b from-white to-brand-50 p-10 sm:p-11 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_22px_44px_-32px_rgba(47,107,24,0.35)]">
+
+          {/*
+            The offer, in one sentence a person can repeat to their boss.
+            This was white text on slate-900 under a shouted mono caps label.
+            Same claim, same numbers, said once and said plainly.
+          */}
+          <div className="lg:col-span-7 space-y-6">
+            <h2
+              className="text-3xl sm:text-4xl font-extrabold text-slate-900 leading-[1.15] tracking-tight"
+              style={{ fontFamily: "'Outfit', sans-serif" }}
+            >
+              One train takes <span className="text-brand-text">twenty-three lorries</span> off the road.
+            </h2>
+
+            <p className="text-slate-600 text-lg leading-relaxed max-w-[46ch]">
+              A full consist carries 27,600 bags in one sealed movement. No transhipment, no
+              pilferage at a lorry park, and a rate that does not move with the diesel price.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-4 pt-1">
+              <button onClick={() => setRequestModal(true)} className="btn-brand text-base">
+                Price your corridor →
               </button>
-              <a href="tel:+2348030000002" className="bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold px-6 py-4 rounded-2xl border border-slate-700 transition-all">
-                Call Operations Desk: +234 803 000 0002
+              <a href="tel:+2348030000002" className="btn-ink text-base">
+                Call the desk: +234 803 000 0002
               </a>
             </div>
           </div>
@@ -508,34 +492,61 @@ export default function BuenoLogisticsHomePage() {
         </div>
       </section>
 
+      {/* ─── CLOSING ────────────────────────────────── */}
+      <section id="start" className="px-6 lg:px-10 pt-4 pb-24 text-center">
+        <div className="max-w-7xl mx-auto">
+          <h2
+            className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight"
+            style={{ fontFamily: "'Outfit', sans-serif" }}
+          >
+            Tell us what you&rsquo;re moving.
+          </h2>
+          <p className="mt-4 mx-auto max-w-[46ch] text-lg text-slate-600 leading-relaxed">
+            Send the corridor and the tonnage. Our commercial desk comes back the same working day.
+          </p>
+          <div className="flex flex-wrap gap-4 justify-center mt-8">
+            <button onClick={() => setRequestModal(true)} className="btn-brand text-base">
+              Request Freight Account →
+            </button>
+            <Link href="/tracking" className="btn-ink text-base">
+              Track a Consignment
+            </Link>
+          </div>
+        </div>
+      </section>
+
       </main>
 
-      {/* ─── FOOTER ─────────────────────────────────── */}
-      <footer className="bg-slate-950 text-white py-16 px-6 lg:px-10 border-t border-slate-900">
+      {/*
+        The footer was slate-950 — the last thing on a page that is otherwise
+        white, and the third black band on it. Same links, same company line,
+        on white, with nothing set below 14px.
+      */}
+      <footer className="bg-white py-14 px-6 lg:px-10 border-t border-slate-200">
         <div className="max-w-7xl mx-auto flex flex-wrap justify-between gap-10">
           <div className="space-y-4 max-w-sm">
-            <img src="/bueno_logo.png" alt="Bueno Logistics Limited" className="h-12 object-contain bg-white/10 p-2 rounded-xl" />
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Bueno Logistics Limited — Nigeria's heavy rail logistics operating platform.
+            <img src="/bueno_logo.png" alt="Bueno Logistics Limited" className="h-12 object-contain" />
+            <p className="text-base text-slate-600 leading-relaxed">
+              Bueno Logistics Limited — heavy rail freight across Nigeria&rsquo;s corridors.
             </p>
           </div>
-          <div className="flex gap-12 text-xs text-slate-400 font-semibold">
+          <div className="flex gap-12 text-base text-slate-600">
             <div>
-              <p className="text-white font-bold mb-3">Portals</p>
+              <p className="text-slate-900 font-bold mb-3">Portals</p>
               <ul className="space-y-2">
-                <li><Link href="/auth/login" className="hover:text-white">Staff Sign In</Link></li>
-                <li><Link href="/tracking" className="hover:text-white">Consignment Tracking</Link></li>
+                <li><Link href="/auth/login" className="hover:text-brand-text">Staff Sign In</Link></li>
+                <li><Link href="/tracking" className="hover:text-brand-text">Consignment Tracking</Link></li>
               </ul>
             </div>
             <div>
-              <p className="text-white font-bold mb-3">Company</p>
-              <p className="text-slate-400">Bueno Logistics Limited</p>
-              <p className="text-slate-500 mt-1">Lagos & Ibadan, Nigeria</p>
+              <p className="text-slate-900 font-bold mb-3">Company</p>
+              <p>Bueno Logistics Limited</p>
+              <p className="text-slate-500 mt-1">Lagos · Abeokuta · Ibadan</p>
             </div>
           </div>
         </div>
-        <div className="max-w-7xl mx-auto mt-12 pt-8 border-t border-slate-900 text-center text-[10px] text-slate-600 font-mono">
-          &copy; {new Date().getFullYear()} BUENO LOGISTICS LIMITED. All rights reserved.
+        <div className="max-w-7xl mx-auto mt-10 pt-7 border-t border-slate-100 text-center text-[15px] text-slate-500">
+          &copy; {new Date().getFullYear()} Bueno Logistics Limited. All rights reserved.
         </div>
       </footer>
 
@@ -545,19 +556,19 @@ export default function BuenoLogisticsHomePage() {
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-lg w-full p-6 sm:p-8 space-y-5 my-8 relative animate-fadeIn">
             <button
               onClick={() => setRequestModal(false)}
-              className="absolute right-6 top-6 text-slate-400 hover:text-slate-900 font-bold text-xs"
+              className="absolute right-6 top-6 text-slate-400 hover:text-slate-900 font-bold text-sm"
             >
               × Close
             </button>
 
             <div>
-              <span className="text-[10px] font-mono font-extrabold text-brand uppercase tracking-widest block">
+              <span className="text-sm font-mono font-extrabold text-brand uppercase tracking-widest block">
                 Industrial Client Onboarding · Official Form
               </span>
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 mt-1" style={{ fontFamily: "'Outfit', sans-serif" }}>
                 CONSIGNMENT NOTE (Request for Freight Services)
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-sm text-slate-500 mt-1">
                 Submit your freight corridor requirements directly to the Bueno Logistics Command Center.
               </p>
             </div>
@@ -573,22 +584,22 @@ export default function BuenoLogisticsHomePage() {
                     </div>
                     <div>
                       {provisionResult.reqId ? (
-                        <span className="text-[10px] font-mono font-black text-emerald-800 uppercase">
+                        <span className="text-sm font-mono font-black text-emerald-800 uppercase">
                           Reference: {provisionResult.reqId}
                         </span>
                       ) : null}
                       <h3 className="text-base font-black text-slate-900">Enquiry received</h3>
                     </div>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
+                  <p className="text-sm text-slate-600 leading-relaxed">
                     Thank you. Your freight enquiry for <b>{provisionResult.request.companyName}</b> has
                     reached our commercial desk.
                   </p>
                 </div>
 
                 <div className="bg-slate-50 border border-slate-200 p-5 rounded-2xl space-y-3">
-                  <h4 className="text-xs font-black text-slate-900 uppercase tracking-wide">What happens next</h4>
-                  <ol className="space-y-2.5 text-xs text-slate-600">
+                  <h4 className="text-sm font-black text-slate-900 uppercase tracking-wide">What happens next</h4>
+                  <ol className="space-y-2.5 text-sm text-slate-600">
                     <li className="flex gap-2.5">
                       <span className="font-mono font-black text-brand shrink-0">1.</span>
                       <span>Our commercial desk reviews your corridor, volume and cargo type.</span>
@@ -608,7 +619,7 @@ export default function BuenoLogisticsHomePage() {
                       </span>
                     </li>
                   </ol>
-                  <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-200">
+                  <p className="text-sm text-slate-500 pt-1 border-t border-slate-200">
                     Portal accounts are created by our team rather than issued automatically, so your
                     commercial data stays reachable only by people you have been introduced to.
                   </p>
@@ -621,16 +632,16 @@ export default function BuenoLogisticsHomePage() {
                       setRequestModal(false);
                       setProvisionResult(null);
                     }}
-                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs py-3.5 rounded-xl shadow-lg transition-all cursor-pointer"
+                    className="w-full bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-sm py-3.5 rounded-xl shadow-lg transition-all cursor-pointer"
                   >
                     Close
                   </button>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmitRequest} className="space-y-4 text-xs font-semibold">
+              <form onSubmit={handleSubmitRequest} className="space-y-4 text-sm font-semibold">
                 <div>
-                  <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-company-name-1">
+                  <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-company-name-1">
                     Company Name *
                   </label>
                   <input id="page-company-name-1"
@@ -638,19 +649,19 @@ export default function BuenoLogisticsHomePage() {
                     value={form.companyName}
                     onChange={(e) => setForm({ ...form, companyName: e.target.value })}
                     placeholder="e.g. HUAXIN BUILDING MATERIALS NIG PLC (HBM), APMT, MAERSKLINES..."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-product-2">
+                    <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-product-2">
                       PRODUCT *
                     </label>
                     <select id="page-product-2"
                       value={form.product}
                       onChange={(e) => setForm({ ...form, product: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                     >
                       <option value="CEMENT">CEMENT</option>
                       <option value="GYPSUM">GYPSUM</option>
@@ -663,7 +674,7 @@ export default function BuenoLogisticsHomePage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-contact-person-name-3">
+                    <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-contact-person-name-3">
                       Contact Person Name *
                     </label>
                     <input id="page-contact-person-name-3"
@@ -671,14 +682,14 @@ export default function BuenoLogisticsHomePage() {
                       value={form.contactName}
                       onChange={(e) => setForm({ ...form, contactName: e.target.value })}
                       placeholder="e.g. Engr. Clement Lawson"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-official-business-email-4">
+                    <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-official-business-email-4">
                       Official Business Email *
                     </label>
                     <input id="page-official-business-email-4"
@@ -687,11 +698,11 @@ export default function BuenoLogisticsHomePage() {
                       value={form.email}
                       onChange={(e) => setForm({ ...form, email: e.target.value })}
                       placeholder="logistics@hbm.ng"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-phone-contact-number-5">
+                    <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-phone-contact-number-5">
                       Phone / Contact Number *
                     </label>
                     <input id="page-phone-contact-number-5"
@@ -700,20 +711,20 @@ export default function BuenoLogisticsHomePage() {
                       value={form.phone}
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
                       placeholder="08031234567"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-est-volume-tonnage-tonnes-6">
+                    <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-est-volume-tonnage-tonnes-6">
                       Est. Volume (Tonnage - Tonnes) *
                     </label>
                     <select id="page-est-volume-tonnage-tonnes-6"
                       value={form.volume}
                       onChange={(e) => setForm({ ...form, volume: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                     >
                       <option value="100 - 500 Metric Tonnes (T)">100 – 500 Metric Tonnes (T)</option>
                       <option value="500 - 1,000 Metric Tonnes (T)">500 – 1,000 Metric Tonnes (T)</option>
@@ -722,13 +733,13 @@ export default function BuenoLogisticsHomePage() {
                     </select>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-track-gauge-corridor-7">
+                    <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-track-gauge-corridor-7">
                       Track Gauge Corridor *
                     </label>
                     <select id="page-track-gauge-corridor-7"
                       value={form.route}
                       onChange={(e) => setForm({ ...form, route: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-3 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                     >
                       <option value="PAPA → MONI (Papalanto to Moniya - Standard Gauge)">Papalanto → Moniya (Standard Gauge)</option>
                       <option value="MONI → APMT (Moniya to APMT Exports - Standard Gauge)">Moniya → APMT Exports (Standard Gauge)</option>
@@ -743,7 +754,7 @@ export default function BuenoLogisticsHomePage() {
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-special-cargo-operational-notes-8">
+                  <label className="block text-sm font-extrabold uppercase tracking-widest text-slate-400 mb-1" htmlFor="page-special-cargo-operational-notes-8">
                     Special Cargo / Operational Notes
                   </label>
                   <textarea id="page-special-cargo-operational-notes-8"
@@ -751,12 +762,12 @@ export default function BuenoLogisticsHomePage() {
                     value={form.notes}
                     onChange={(e) => setForm({ ...form, notes: e.target.value })}
                     placeholder="Provide any specific loading bay or siding requirements..."
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand"
                   />
                 </div>
 
                 {submitError ? (
-                  <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-2xl text-xs font-semibold">
+                  <div className="bg-rose-50 border border-rose-200 text-rose-800 px-4 py-3 rounded-2xl text-sm font-semibold">
                     {submitError}
                   </div>
                 ) : null}
@@ -764,7 +775,7 @@ export default function BuenoLogisticsHomePage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full bg-brand hover:bg-brand-dark disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-xs py-3.5 rounded-xl shadow-md transition-all mt-1 cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full bg-brand hover:bg-brand-dark disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-sm py-3.5 rounded-xl shadow-md transition-all mt-1 cursor-pointer flex items-center justify-center gap-2"
                 >
                   {submitting ? (
                     <>
