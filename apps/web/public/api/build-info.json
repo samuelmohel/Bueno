@@ -1,7 +1,7 @@
 {
-  "commit": "efdfaf2",
+  "commit": "3a61f0c",
   "branch": "feat/real-corridor-pulse",
-  "subject": "feat(landing): make the live strip real, and bring the colour back",
-  "builtAt": "2026-12-28T14:57:21.064Z",
-  "dirty": false
+  "subject": "chore: stamp the deploy artifact with the commit that built it",
+  "builtAt": "2026-12-28T15:23:29.221Z",
+  "dirty": true
 }
