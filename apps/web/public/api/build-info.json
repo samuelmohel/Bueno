@@ -1,7 +1,7 @@
 {
-  "commit": "efdfaf2",
-  "branch": "feat/real-corridor-pulse",
-  "subject": "feat(landing): make the live strip real, and bring the colour back",
-  "builtAt": "2026-12-28T14:57:21.064Z",
+  "commit": "4c91806",
+  "branch": "style/faint-green-bands",
+  "subject": "style(landing): close the page on green rather than on nothing",
+  "builtAt": "2026-12-28T15:30:24.067Z",
   "dirty": false
 }
