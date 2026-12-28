@@ -41,67 +41,98 @@ function Counter({ to, suffix = '', prefix = '', duration = 2000 }: { to: number
 }
 
 /* ── Live Telemetry Card ─────────────────────────── */
-function TelemetryCard() {
-  const [speed, setSpeed] = useState(74);
+/**
+ * What the corridor is actually doing, from the corridor.
+ *
+ * The card this replaces was invented end to end: a consignment number that
+ * belonged to nothing, a progress bar fixed at 58%, an arrival time of 14:30
+ * that never changed, and a speed produced by `70 + Math.random() * 10`
+ * ticking every 1.8 seconds to look like telemetry. It also printed a real
+ * customer's name — Huaxin Building Materials — against a shipment that did
+ * not exist. A visitor reads a panel like that as proof, and it proved
+ * nothing.
+ *
+ * This asks public_pulse.php for counts. If the request fails, or every
+ * figure is zero because nothing is running, the card does not appear at all:
+ * an empty corridor is a fact, and dressing it up is how the last one started.
+ */
+type Pulse = {
+  movingNow: number;
+  atSiding: number;
+  wagonsToday: number;
+  lastDispatch: string | null;
+  lastSiding: string | null;
+};
+
+function CorridorPulse() {
+  const [pulse, setPulse] = useState<Pulse | null>(null);
+
   useEffect(() => {
-    const id = setInterval(() => setSpeed(70 + Math.floor(Math.random() * 10)), 1800);
-    return () => clearInterval(id);
+    let alive = true;
+
+    const load = async () => {
+      try {
+        const res = await fetch('/api/public_pulse.php', { headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        const body = await res.json();
+        if (alive && body?.data) setPulse(body.data as Pulse);
+      } catch {
+        /* The page is not worth breaking over a statistics strip. */
+      }
+    };
+
+    load();
+    // Slow on purpose. This is a figure on a marketing page, not a dashboard,
+    // and every visitor sitting on it is a request against a shared host.
+    const id = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, []);
 
+  if (!pulse) return null;
+
+  const nothingRunning =
+    pulse.movingNow === 0 && pulse.atSiding === 0 && pulse.wagonsToday === 0;
+  if (nothingRunning) return null;
+
+  const figures = [
+    { value: pulse.movingNow, label: pulse.movingNow === 1 ? 'train moving now' : 'trains moving now' },
+    { value: pulse.atSiding, label: pulse.atSiding === 1 ? 'train at a siding' : 'trains at a siding' },
+    { value: pulse.wagonsToday, label: 'wagons worked today' },
+  ].filter((f) => f.value > 0);
+
   return (
-    /*
-     * Light, not near-black, and legible.
-     *
-     * This card carried four accent colours — emerald, amber, purple and
-     * slate — with every label at ten pixels. Four colours that each mean
-     * nothing in particular leave the reader nothing to follow, and a
-     * visitor deciding whether to trust us with a train should not have to
-     * squint. One accent now, the brand green, used only for the thing that
-     * is live.
-     */
     <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_18px_36px_-26px_rgba(15,23,42,0.4)]">
       <div className="flex items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-2.5">
           <span className="w-2.5 h-2.5 rounded-full bg-brand" />
-          <span className="text-sm font-bold text-slate-900">Live on the corridor</span>
+          <span className="text-sm font-bold text-slate-900">On the corridor right now</span>
         </div>
-        <span className="text-sm text-slate-500">updates every 4s</span>
+        <span className="text-sm text-slate-500">live</span>
       </div>
 
-      <div className="mb-5">
-        <div className="font-mono text-lg font-bold text-slate-900">BU-TRK-8839</div>
-        <div className="text-sm text-slate-600 mt-0.5">
-          Huaxin Building Materials · 1,600 bags
-        </div>
+      <div className="grid grid-cols-3 gap-4">
+        {figures.map((f) => (
+          <div key={f.label}>
+            <div
+              className="text-3xl font-extrabold text-brand-text tabular-nums"
+              style={{ fontFamily: "'Outfit', sans-serif" }}
+            >
+              {f.value.toLocaleString()}
+            </div>
+            <div className="text-sm text-slate-600 mt-1 leading-snug">{f.label}</div>
+          </div>
+        ))}
       </div>
 
-      <div className="flex items-center gap-3">
-        <span className="font-mono text-sm text-slate-600 w-[72px] shrink-0">EWEKORO</span>
-        <div className="flex-1 h-1.5 bg-slate-200 rounded-full relative">
-          <div className="absolute inset-y-0 left-0 bg-brand rounded-full" style={{ width: '58%' }} />
-          <span
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-[3px] border-brand"
-            style={{ left: '58%' }}
-          />
-        </div>
-        <span className="font-mono text-sm text-slate-600 w-[58px] shrink-0 text-right">MONIYA</span>
-      </div>
-
-      <div className="grid grid-cols-3 gap-3 mt-5 pt-5 border-t border-slate-100">
-        <div>
-          <div className="text-sm text-slate-500">Status</div>
-          <div className="text-sm font-bold text-brand-text mt-0.5">In transit</div>
-        </div>
-        <div>
-          <div className="text-sm text-slate-500">Speed</div>
-          {/* The one thing that moves, because it is the one thing that is live. */}
-          <div className="text-sm font-bold text-slate-900 mt-0.5 font-mono tabular-nums">{speed} km/h</div>
-        </div>
-        <div>
-          <div className="text-sm text-slate-500">Arrives</div>
-          <div className="text-sm font-bold text-slate-900 mt-0.5">14:30</div>
-        </div>
-      </div>
+      {pulse.lastDispatch && pulse.lastSiding ? (
+        <p className="text-sm text-slate-500 mt-5 pt-5 border-t border-slate-100">
+          Last train out: <span className="font-semibold text-slate-700">{pulse.lastDispatch}</span> from{' '}
+          <span className="font-semibold text-slate-700">{pulse.lastSiding}</span>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -191,16 +222,25 @@ export default function BuenoLogisticsHomePage() {
       n: '1',
       title: 'Send us your enquiry',
       desc: 'Our commercial desk reviews your corridor, volume and cargo type.',
+      bg: 'bg-navy-50',
+      border: 'border-navy-100',
+      chip: 'bg-navy',
     },
     {
       n: '2',
       title: 'We agree a rate',
       desc: 'We contact you to agree a freight rate for the corridor and the tonnage.',
+      bg: 'bg-amber-50',
+      border: 'border-amber-200',
+      chip: 'bg-amber-500',
     },
     {
       n: '3',
       title: 'You get your portal',
       desc: 'Once terms are agreed we set up your account and send your sign-in details securely.',
+      bg: 'bg-brand-50',
+      border: 'border-brand-100',
+      chip: 'bg-brand',
     },
   ];
 
@@ -336,27 +376,39 @@ export default function BuenoLogisticsHomePage() {
             it goes where a visitor looks first — and the live corridor sits
             underneath as the evidence that the tracking is real too.
           */}
+          {/*
+            The photo was a fixed 420px tall while the column beside it ran
+            shorter, so the two sides of the hero ended on different lines.
+            It is now sized as a proportion of its own width, which keeps the
+            crop honest at every screen size and lets the pair finish level.
+          */}
           <div className="lg:col-span-5 space-y-4">
             <div className="relative rounded-3xl overflow-hidden border border-slate-200 shadow-[0_2px_4px_rgba(15,23,42,0.06),0_30px_60px_-28px_rgba(15,23,42,0.55)]">
               <img
                 src="/nigerian_cargo_officer.jpg"
                 alt="A Bueno cargo officer in NRC hi-vis and hard hat holding a manifest tablet beside a flat wagon loaded with pallets of Dangote cement, with an NRC locomotive and container gantries behind him"
-                className="block w-full h-[420px] object-cover"
+                className="block w-full aspect-[4/3] object-cover"
                 style={{ objectPosition: 'center 30%' }}
               />
-              <div className="absolute inset-x-0 bottom-0 pt-11 pb-5 px-5 flex flex-wrap items-end justify-between gap-3 bg-[linear-gradient(to_top,rgba(15,23,42,0.92)_0%,rgba(15,23,42,0.62)_55%,rgba(15,23,42,0)_100%)]">
-                <div>
-                  <div className="text-base font-bold text-white">Ade Bello</div>
-                  <div className="text-sm text-slate-300">Cargo officer · Papalanto terminal</div>
+              {/*
+                The caption here used to read "Ade Bello · Cargo officer ·
+                Papalanto terminal" beside a green "On site" badge. There is
+                no Ade Bello. It was a caption invented to make a stock-looking
+                frame feel staffed, on a public page, next to a panel of
+                equally invented telemetry. What the photograph shows is true
+                on its own; it does not need a name attached to it.
+              */}
+              <div className="absolute inset-x-0 bottom-0 pt-11 pb-5 px-5 bg-[linear-gradient(to_top,rgba(15,23,42,0.92)_0%,rgba(15,23,42,0.62)_55%,rgba(15,23,42,0)_100%)]">
+                <div className="text-base font-semibold text-white">
+                  Loading bagged cement at the siding
                 </div>
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand/20 border border-brand/50 text-brand-200 text-sm font-bold">
-                  <span className="w-2 h-2 rounded-full bg-brand" />
-                  On site
-                </span>
+                <div className="text-sm text-slate-300 mt-0.5">
+                  Every wagon sealed, weighed and timed before it moves
+                </div>
               </div>
             </div>
 
-            <TelemetryCard />
+            <CorridorPulse />
           </div>
         </div>
       </section>
@@ -368,18 +420,50 @@ export default function BuenoLogisticsHomePage() {
         reassurance, printed too small to reassure anybody. Same names, on
         white, at a size that reads.
       */}
-      <section className="py-14 bg-slate-50 border-y border-slate-100">
+      <section className="py-14 bg-slate-50 border-y border-slate-100 overflow-hidden">
         <div className="max-w-7xl mx-auto px-6 lg:px-10">
           <p className="text-base text-center text-slate-500 mb-8">
             We already haul for
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-5 lg:gap-x-14">
-            {partners.map(p => (
-              <span key={p} className="text-base font-bold text-slate-600">
-                {p}
-              </span>
-            ))}
+        </div>
+
+        {/*
+          A moving strip, because a static row of six names reads as a list
+          and a moving one reads as a working account. The track holds the
+          names twice end to end and slides exactly half its width, so the
+          loop closes with no gap and no jump.
+
+          Each name sits in a card rather than running as bare text: when the
+          real logo files arrive, the card is the slot they drop into and
+          nothing else on the page has to change. The marquee stops on hover
+          so a name can actually be read, and stops outright for anyone who
+          has asked their system for less motion.
+        */}
+        <div className="relative select-none" aria-label="Clients we already haul for">
+          <div className="flex w-max animate-marquee gap-4 px-4 hover:[animation-play-state:paused] motion-reduce:w-full motion-reduce:flex-wrap motion-reduce:justify-center">
+            {[...partners, ...partners].map((p, i) => {
+              // The second copy exists only to close the loop. It is hidden
+              // from screen readers always, and from everyone when the
+              // animation is off — otherwise standing still would simply show
+              // every client twice.
+              const isDuplicate = i >= partners.length;
+              return (
+                <span
+                  key={`${p}-${i}`}
+                  aria-hidden={isDuplicate}
+                  className={`shrink-0 flex items-center justify-center rounded-2xl bg-white border border-slate-200 px-7 py-5 text-base font-bold text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)]${
+                    isDuplicate ? ' motion-reduce:hidden' : ''
+                  }`}
+                >
+                  {p}
+                </span>
+              );
+            })}
           </div>
+
+          {/* Soften both ends so names enter and leave rather than being cut. */}
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-slate-50 to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-slate-50 to-transparent" />
         </div>
       </section>
 
@@ -396,14 +480,25 @@ export default function BuenoLogisticsHomePage() {
             Three steps, and a person at every one of them.
           </p>
 
+          {/*
+            Colour carries the sequence.
+
+            These were three identical white cards with a pale green numeral,
+            which made the one part of the page that is a journey look like a
+            list of equal things. Each step now has its own tint, warming from
+            the first enquiry through to the portal going live, so the eye
+            moves left to right without reading a word. Every pairing here is
+            a dark ink on a pale ground, which keeps it legible on a phone in
+            daylight — the colour is the signal, not the contrast.
+          */}
           <div className="grid sm:grid-cols-3 gap-5 mt-10">
             {steps.map(s => (
               <div
                 key={s.n}
-                className="bg-white rounded-[20px] p-7 border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_28px_-22px_rgba(15,23,42,0.35)]"
+                className={`rounded-[20px] p-7 border ${s.border} ${s.bg} shadow-[0_1px_2px_rgba(15,23,42,0.04),0_14px_28px_-22px_rgba(15,23,42,0.35)]`}
               >
                 <span
-                  className="flex items-center justify-center w-11 h-11 rounded-[14px] bg-brand-50 text-brand-text text-xl font-extrabold"
+                  className={`flex items-center justify-center w-12 h-12 rounded-[14px] ${s.chip} text-white text-xl font-extrabold shadow-sm`}
                   style={{ fontFamily: "'Outfit', sans-serif" }}
                 >
                   {s.n}
@@ -411,7 +506,7 @@ export default function BuenoLogisticsHomePage() {
                 <h3 className="mt-5 text-xl font-bold text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
                   {s.title}
                 </h3>
-                <p className="mt-2 text-base text-slate-600 leading-relaxed">{s.desc}</p>
+                <p className="mt-2 text-base text-slate-700 leading-relaxed">{s.desc}</p>
               </div>
             ))}
           </div>

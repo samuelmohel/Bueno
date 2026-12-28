@@ -149,6 +149,7 @@ run_unit_test "corridor gauge registry"    scripts/tests/corridor-parity.test.ts
 run_unit_test "stalled consignments"       scripts/tests/stalled.test.ts
 run_unit_test "client auth hygiene"        scripts/tests/client-auth-hygiene.test.ts
 run_unit_test "gps offline buffer"         scripts/tests/gps-buffer.test.ts
+run_unit_test "panel error boundary"       scripts/tests/panel-boundary.test.ts
 
 echo
 echo "══ generated PHP mirror is in sync ════════════════════════════════════"

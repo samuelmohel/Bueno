@@ -36,11 +36,17 @@ const API_DIR = join(__dirname, '..', '..', 'apps', 'web', 'public', 'api');
  * anonymous visitor has to use them.
  *
  * Adding a name here is a security decision: the endpoint must authorise
- * every request itself. Both of these do — client_requests.php accepts only
- * a CREATE from an anonymous caller and ignores any status in the payload,
- * and public_track.php answers a reference lookup with no account data.
+ * every request itself. All three do — client_requests.php accepts only a
+ * CREATE from an anonymous caller and ignores any status in the payload,
+ * public_track.php answers a reference lookup with no account data, and
+ * public_pulse.php returns counts with no name, reference or position in
+ * them at all.
  */
-const PUBLIC_ENDPOINTS = new Set(['client_requests.php', 'public_track.php']);
+const PUBLIC_ENDPOINTS = new Set([
+  'client_requests.php',
+  'public_track.php',
+  'public_pulse.php',
+]);
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -99,18 +105,26 @@ test('no component calls an authenticated endpoint with a bare fetch', () => {
 
 test('the public exemption list has not quietly grown', () => {
   /*
-   * The two names above were each reviewed: they authorise anonymous callers
-   * themselves and expose no account data. Nothing else may be added without
-   * that same review, and this assertion is what forces it — the failure
-   * message is the review request.
+   * The three names above were each reviewed: they authorise anonymous
+   * callers themselves and expose no account data. Nothing else may be added
+   * without that same review, and this assertion is what forces it — the
+   * failure message is the review request.
    *
-   * Whether those two endpoints behave correctly is checked where it can
-   * actually be observed: api-endpoints.sh and e2e-live.php both probe them
-   * unauthenticated against a running server.
+   * public_pulse.php was added for the landing page's activity strip, which
+   * until then was fabricated. The review it had to pass: it is GET-only, it
+   * runs no query that can be steered from the request, and every field it
+   * returns is a count or a time. It names no officer, no customer and no
+   * consignment, and reports no position — each of which was considered and
+   * left out, for reasons recorded at the top of the endpoint.
+   *
+   * Whether these endpoints behave correctly is checked where it can actually
+   * be observed: api-endpoints.sh and e2e-live.php both probe them
+   * unauthenticated against a running server, and section 15b asserts that
+   * the pulse response carries no name, reference or position.
    */
   assert.deepEqual(
     [...PUBLIC_ENDPOINTS].sort(),
-    ['client_requests.php', 'public_track.php'],
+    ['client_requests.php', 'public_pulse.php', 'public_track.php'],
     'An endpoint was added to the anonymous-fetch exemption list. Confirm it ' +
       'authorises anonymous callers itself and leaks no account data, then ' +
       'update this assertion deliberately.'
