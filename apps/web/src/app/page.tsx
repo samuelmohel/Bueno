@@ -417,12 +417,20 @@ export default function BuenoLogisticsHomePage() {
       {/*
         The customers we already haul for. This was white-on-black, with the
         line above it set at 10px — the one part of the page that is pure
-        reassurance, printed too small to reassure anybody. Same names, on
-        white, at a size that reads.
+        reassurance, printed too small to reassure anybody. Same names, at a
+        size that reads, on the faintest tint of the brand green so the strip
+        reads as part of the page rather than a grey shelf laid across it.
+        The footer closes on the same tint.
       */}
-      <section className="py-14 bg-slate-50 border-y border-slate-100 overflow-hidden">
+      <section className="py-14 bg-brand-50 border-y border-brand-100 overflow-hidden">
         <div className="max-w-7xl mx-auto px-6 lg:px-10">
-          <p className="text-base text-center text-slate-500 mb-8">
+          {/*
+            slate-600 rather than slate-500 here and in the footer. On the
+            green tint slate-500 measures 4.1:1, under the 4.5:1 floor for
+            body text; slate-600 clears it at 7.0:1. These lines are read on
+            a phone, outdoors, by people this page was widened for.
+          */}
+          <p className="text-base text-center text-slate-600 mb-8">
             We already haul for
           </p>
         </div>
@@ -461,9 +469,13 @@ export default function BuenoLogisticsHomePage() {
             })}
           </div>
 
-          {/* Soften both ends so names enter and leave rather than being cut. */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-slate-50 to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-slate-50 to-transparent" />
+          {/*
+            Soften both ends so names enter and leave rather than being cut.
+            These must start from whatever colour the section is sitting on —
+            a fade to the wrong white leaves a visible seam at each edge.
+          */}
+          <div className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-brand-50 to-transparent" />
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-brand-50 to-transparent" />
         </div>
       </section>
 
@@ -615,9 +627,15 @@ export default function BuenoLogisticsHomePage() {
       {/*
         The footer was slate-950 — the last thing on a page that is otherwise
         white, and the third black band on it. Same links, same company line,
-        on white, with nothing set below 14px.
+        now on the faintest tint of the brand green, with nothing set below
+        14px.
+
+        brand-50 is #F1F9EC: enough to close the page on a colour rather than
+        on nothing, and pale enough that slate-600 body text still clears
+        contrast against it. The client strip uses the same tint, so the page
+        opens and closes on the same note.
       */}
-      <footer className="bg-white py-14 px-6 lg:px-10 border-t border-slate-200">
+      <footer className="bg-brand-50 py-14 px-6 lg:px-10 border-t border-brand-100">
         <div className="max-w-7xl mx-auto flex flex-wrap justify-between gap-10">
           <div className="space-y-4 max-w-sm">
             <img src="/bueno_logo.png" alt="Bueno Logistics Limited" className="h-12 object-contain" />
@@ -636,11 +654,11 @@ export default function BuenoLogisticsHomePage() {
             <div>
               <p className="text-slate-900 font-bold mb-3">Company</p>
               <p>Bueno Logistics Limited</p>
-              <p className="text-slate-500 mt-1">Lagos · Abeokuta · Ibadan</p>
+              <p className="text-slate-600 mt-1">Lagos · Abeokuta · Ibadan</p>
             </div>
           </div>
         </div>
-        <div className="max-w-7xl mx-auto mt-10 pt-7 border-t border-slate-100 text-center text-[15px] text-slate-500">
+        <div className="max-w-7xl mx-auto mt-10 pt-7 border-t border-brand-100 text-center text-[15px] text-slate-600">
           &copy; {new Date().getFullYear()} Bueno Logistics Limited. All rights reserved.
         </div>
       </footer>
