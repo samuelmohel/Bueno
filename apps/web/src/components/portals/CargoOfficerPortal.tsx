@@ -54,6 +54,7 @@ const ViewLoading = () => (
 const LiveGpsMap = dynamic(() => import('@/components/LiveGpsMap').then((m) => m.LiveGpsMap), { ssr: false, loading: ViewLoading });
 const MoniyaContainerView = dynamic(() => import('@/components/MoniyaContainerView').then((m) => m.MoniyaContainerView), { loading: ViewLoading });
 const TerminalInformationView = dynamic(() => import('@/components/TerminalInformationView').then((m) => m.TerminalInformationView), { loading: ViewLoading });
+import { PanelBoundary } from '@/components/PanelBoundary';
 
 /* ─────────────────────────────────────────────────────────
    STATIONS & NOMENCLATURE
@@ -968,7 +969,11 @@ export function CargoOfficerPortal({ user, onSignOut }: { user: any; onSignOut: 
               )}
 
               {/* VIEW 5: MONIYA CONTAINER TERMINAL */}
-              {view === 'moniya' && <MoniyaContainerView user={user} />}
+              {view === 'moniya' && (
+                <PanelBoundary name="Moniya Container Terminal">
+                  <MoniyaContainerView user={user} />
+                </PanelBoundary>
+              )}
 
               {/* VIEW 6: WAGON FLEET INVENTORY */}
               {view === 'wagons' && (
@@ -1163,7 +1168,11 @@ export function CargoOfficerPortal({ user, onSignOut }: { user: any; onSignOut: 
               )}
 
               {/* VIEW 8: TERMINAL INFO LEDGER */}
-              {view === 'terminal_info' && <TerminalInformationView user={user} />}
+              {view === 'terminal_info' && (
+                <PanelBoundary name="Terminal Info Ledger">
+                  <TerminalInformationView user={user} />
+                </PanelBoundary>
+              )}
             </>
           )}
         </main>

@@ -1,7 +1,7 @@
 {
-  "commit": "7728424",
+  "commit": "419280a",
   "branch": "feat/landing-finish-the-page",
-  "subject": "feat(landing): finish the page, not just the hero",
-  "builtAt": "2026-12-28T08:21:40.178Z",
-  "dirty": false
+  "subject": "chore: stamp the deploy artifact with the commit that built it",
+  "builtAt": "2026-12-28T10:11:23.845Z",
+  "dirty": true
 }
