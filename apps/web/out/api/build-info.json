@@ -1,7 +1,7 @@
 {
-  "commit": "4c91806",
-  "branch": "style/faint-green-bands",
-  "subject": "style(landing): close the page on green rather than on nothing",
-  "builtAt": "2026-12-28T15:30:24.067Z",
-  "dirty": false
+  "commit": "1053a0d",
+  "branch": "fix/tracking-page-branding",
+  "subject": "Merge pull request #16 from samuelmohel/style/faint-green-bands",
+  "builtAt": "2026-12-28T15:46:02.199Z",
+  "dirty": true
 }

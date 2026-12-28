@@ -6,7 +6,11 @@ import { useRouter } from 'next/navigation';
 export default function ClientPage() {
   const router = useRouter();
   useEffect(() => {
-    router.replace('/auth/login?category=CUSTOMER');
+    // `?category=CUSTOMER` used to be appended here. The login page never
+    // read it — there is one sign-in form and the account's own role decides
+    // where it lands — so the parameter did nothing except appear in the
+    // address bar and suggest a customer-specific flow that does not exist.
+    router.replace('/auth/login');
   }, [router]);
 
   return (

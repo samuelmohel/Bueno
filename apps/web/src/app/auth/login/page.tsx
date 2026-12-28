@@ -157,11 +157,12 @@ function LoginForm() {
         return;
       }
 
-      if (session.user?.role === 'HEAD_OF_FINANCE' || session.user?.role === 'ACCOUNTANT') {
-        router.push('/dashboard?tab=billing');
-      } else {
-        router.push('/dashboard');
-      }
+      // This used to send finance roles to `/dashboard?tab=billing`. Nothing
+      // reads `tab` from the URL — the portal picks the opening tab from the
+      // signed-in role, and already opens billing for these two — so the
+      // parameter only made the address bar imply a deep link that does not
+      // work. Dropped rather than left looking meaningful.
+      router.push('/dashboard');
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 423) {
