@@ -58,6 +58,7 @@ const TerminalInformationView = dynamic(
   () => import('@/components/TerminalInformationView').then((m) => m.TerminalInformationView),
   { loading: ViewLoading }
 );
+import { PanelBoundary } from '@/components/PanelBoundary';
 import {
   BarChart3,
   FileSpreadsheet,
@@ -7781,14 +7782,18 @@ ${invitation.url}`,
         {/* ─── TAB: TERMINAL INFORMATION (13-COLUMN SIDING AUDIT LEDGER) ─── */}
         {activeTab === 'terminal_info' && (
           <div className="space-y-6">
-            <TerminalInformationView user={user} initialStation="PAPA" />
+            <PanelBoundary name="Terminal Information Ledger">
+              <TerminalInformationView user={user} initialStation="PAPA" />
+            </PanelBoundary>
           </div>
         )}
 
         {/* ─── TAB: MONIYA CONTAINER TERMINAL MANAGEMENT (PAGE 1 SPEC 08) ─── */}
         {activeTab === 'moniya' && (
           <div className="space-y-6">
-            <MoniyaContainerView user={user} />
+            <PanelBoundary name="Moniya Container Terminal">
+              <MoniyaContainerView user={user} />
+            </PanelBoundary>
           </div>
         )}
 
