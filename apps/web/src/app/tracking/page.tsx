@@ -113,32 +113,50 @@ function TrackingContent() {
   return (
     <main id="main-content" className="min-h-screen bg-slate-50 py-10 px-4 sm:px-6 font-sans">
       <div className="max-w-5xl mx-auto">
-        {/* Navigation header */}
-        <div className="flex items-center justify-between mb-8">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="w-8 h-8 bg-slate-900 rounded-lg flex items-center justify-center">
-              <span className="text-white font-black text-xs" style={{ fontFamily: "'Outfit', sans-serif" }}>CT</span>
-            </div>
-            <span className="text-base font-black text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
-              Cargo<span className="text-amber-500">Trace</span>
-            </span>
+        {/*
+          This page belonged to a different company.
+
+          It carried a "CT" chip and the wordmark "CargoTrace" in amber, over
+          a badge reading LIVE CORRIDOR TELEMETRY ENGINE, with an amber search
+          button — no Bueno logo, no green, nowhere on it the name of the firm
+          a customer had just clicked away from. Somebody following "Track a
+          Consignment" from the landing page arrived at what looked like
+          another business entirely, and reasonably wondered whether they had
+          been redirected somewhere they should not type a reference into.
+
+          Same page, same behaviour, our own name and colours on it.
+        */}
+        <div className="flex items-center justify-between gap-4 mb-8">
+          <Link href="/">
+            <img src="/bueno_logo.png" alt="Bueno Logistics Limited" className="h-10 sm:h-12 object-contain" />
           </Link>
-          <Link href="/auth/login" className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-sm">
-            Staff Portal Sign In
+          <Link
+            href="/auth/login"
+            className="bg-brand hover:bg-brand-dark text-white text-sm font-bold px-5 py-3 rounded-xl transition-colors shadow-sm"
+          >
+            Staff Sign In
           </Link>
         </div>
 
         {/* Title */}
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-extrabold px-3.5 py-1.5 rounded-full uppercase tracking-wider mb-3">
-            <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
-            LIVE CORRIDOR TELEMETRY ENGINE
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 mb-2" style={{ fontFamily: "'Outfit', sans-serif" }}>
-            Track Rail Freight Shipment
+          <h1
+            className="text-3xl sm:text-4xl font-extrabold text-slate-900 mb-3 tracking-tight"
+            style={{ fontFamily: "'Outfit', sans-serif" }}
+          >
+            Where is my consignment?
           </h1>
-          <p className="text-slate-500 text-xs sm:text-sm font-medium max-w-md mx-auto">
-            Enter your Deal ID (e.g. <span className="font-mono text-amber-700 font-bold">CN-2026-0451</span>) or Tracking Reference (<span className="font-mono text-slate-800 font-bold">BU-TRK-8839</span>) to view train movement, station logs, and live telemetry.
+          {/*
+            The example references here were invented — CN-2026-0451 and
+            BU-TRK-8839, the same fake number the landing page used to show.
+            A customer who copies the example instead of their own reference
+            gets a 404 and concludes the tracker is broken. The shape of a
+            reference is explained below, where it belongs, without a number
+            that can be mistaken for a working one.
+          */}
+          <p className="text-slate-600 text-base max-w-lg mx-auto leading-relaxed">
+            Type the reference from your dispatch notice or waybill to see where your
+            train is, which stations it has passed, and when it is expected.
           </p>
         </div>
 
@@ -151,19 +169,30 @@ function TrackingContent() {
             }}
             className="flex flex-col sm:flex-row gap-2.5"
           >
+            {/*
+              The field was 12px monospace with a 12px label. This is the one
+              control on the page, typed by somebody holding a paper waybill,
+              often on a phone. It is now 16px — small enough text in a field
+              is also what makes people mistype a reference and conclude the
+              tracker does not work.
+            */}
+            <label htmlFor="tracking-reference" className="sr-only">
+              Consignment or deal reference
+            </label>
             <input
+              id="tracking-reference"
               type="text"
-              placeholder="Enter Deal ID or Tracking ID..."
+              placeholder="Enter your reference"
               value={inputCode}
               onChange={(e) => setInputCode(e.target.value)}
-              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-xs font-mono font-bold text-slate-900 placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400 focus:bg-white uppercase transition-all"
+              className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3.5 text-base font-mono font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white uppercase transition-all"
             />
             <button
               type="submit"
               disabled={loading || !inputCode.trim()}
-              className="bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 font-bold text-xs px-6 py-3 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2"
+              className="bg-brand hover:bg-brand-dark disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-base px-7 py-3.5 rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2"
             >
-              {loading ? 'Searching...' : 'Track Shipment →'}
+              {loading ? 'Searching…' : 'Track it →'}
             </button>
           </form>
         </div>
@@ -178,32 +207,46 @@ function TrackingContent() {
         {trackingData && (
           <div className="space-y-6 animate-fade-up">
             {/* Metadata Summary Banner */}
-            <div className="bg-slate-900 text-white rounded-3xl p-6 shadow-xl border border-slate-800 flex flex-wrap items-center justify-between gap-4">
+            {/*
+              This was white on slate-900 with labels at 10px — the answer to
+              the question the customer came here to ask, set smaller than
+              anything else on the page. White card, brand green on the one
+              figure that changes, nothing below 14px.
+            */}
+            <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-5">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-amber-400 font-mono text-xs font-black">{trackingData.bookingCode}</span>
-                  {trackingData.dealId && <span className="text-slate-400 text-xs font-mono">({trackingData.dealId})</span>}
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="text-brand-text font-mono text-base font-bold">{trackingData.bookingCode}</span>
+                  {trackingData.dealId && (
+                    <span className="text-slate-500 text-sm font-mono">({trackingData.dealId})</span>
+                  )}
                 </div>
-                <h2 className="text-xl font-black text-white" style={{ fontFamily: "'Outfit', sans-serif" }}>
+                <h2 className="text-2xl font-extrabold text-slate-900" style={{ fontFamily: "'Outfit', sans-serif" }}>
                   {trackingData.clientName}
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">{trackingData.cargoTypeName}</p>
+                <p className="text-base text-slate-600 mt-0.5">{trackingData.cargoTypeName}</p>
               </div>
 
               <div className="flex flex-wrap gap-3">
-                <div className="bg-white/10 rounded-2xl px-4 py-2.5 text-center">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">STATUS</div>
-                  <div className="text-xs font-black text-amber-400 uppercase mt-0.5">{trackingData.status?.replace(/_/g, ' ')}</div>
+                <div className="bg-brand-50 border border-brand-100 rounded-2xl px-5 py-3 text-center">
+                  <div className="text-sm text-slate-600">Status</div>
+                  <div className="text-base font-bold text-brand-text mt-0.5">
+                    {trackingData.status?.replace(/_/g, ' ')}
+                  </div>
                 </div>
                 {trackingData.trainNumber && (
-                  <div className="bg-white/10 rounded-2xl px-4 py-2.5 text-center">
-                    <div className="text-[10px] font-bold uppercase text-slate-400">TRAIN</div>
-                    <div className="text-xs font-mono font-black text-white mt-0.5">{trackingData.trainNumber}</div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 text-center">
+                    <div className="text-sm text-slate-600">Train</div>
+                    <div className="text-base font-mono font-bold text-slate-900 mt-0.5">
+                      {trackingData.trainNumber}
+                    </div>
                   </div>
                 )}
-                <div className="bg-white/10 rounded-2xl px-4 py-2.5 text-center">
-                  <div className="text-[10px] font-bold uppercase text-slate-400">PAYLOAD</div>
-                  <div className="text-xs font-mono font-black text-emerald-400 mt-0.5">{trackingData.cargoWeightTonnes} Tonnes</div>
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3 text-center">
+                  <div className="text-sm text-slate-600">Payload</div>
+                  <div className="text-base font-mono font-bold text-slate-900 mt-0.5">
+                    {trackingData.cargoWeightTonnes} tonnes
+                  </div>
                 </div>
               </div>
             </div>
@@ -215,17 +258,22 @@ function TrackingContent() {
 
         {!trackingData && !loading && !error && (
           <div className="bg-white rounded-3xl border border-slate-200 p-8 text-center max-w-xl mx-auto shadow-sm">
-            <h3 className="text-sm font-black text-slate-800 mb-1" style={{ fontFamily: "'Outfit', sans-serif" }}>
+            <h3 className="text-xl font-bold text-slate-900 mb-2" style={{ fontFamily: "'Outfit', sans-serif" }}>
               Where to find your reference
             </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              Your trip reference appears on the dispatch notice emailed when your
-              consignment departs, and on the waybill issued at the loading siding.
-              It looks like <span className="font-mono font-bold text-slate-800">TRP-8841</span>.
+            {/*
+              "It looks like TRP-8841" invited people to type TRP-8841, which
+              is not a consignment. Describing the shape is as useful and
+              cannot be copied by mistake.
+            */}
+            <p className="text-base text-slate-600 leading-relaxed">
+              Your reference is on the dispatch notice emailed when your consignment
+              departs, and on the waybill issued at the loading siding. It is three
+              letters, a dash, then four numbers.
             </p>
-            <p className="text-xs text-slate-400 mt-3">
-              Consignees with a portal account can see full consignment history after{' '}
-              <Link href="/auth/login" className="text-navy font-semibold hover:underline">
+            <p className="text-base text-slate-600 mt-4">
+              If you have a portal account you can see your full consignment history after{' '}
+              <Link href="/auth/login" className="text-brand-text font-semibold hover:underline">
                 signing in
               </Link>.
             </p>

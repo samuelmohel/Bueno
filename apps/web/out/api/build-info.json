@@ -1,7 +1,7 @@
 {
-  "commit": "4c91806",
-  "branch": "style/faint-green-bands",
-  "subject": "style(landing): close the page on green rather than on nothing",
-  "builtAt": "2026-12-28T15:30:24.067Z",
+  "commit": "999da66",
+  "branch": "fix/tracking-page-branding",
+  "subject": "fix(web): put our own name on the pages a customer actually lands on",
+  "builtAt": "2026-12-28T15:47:30.599Z",
   "dirty": false
 }
